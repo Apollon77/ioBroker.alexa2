@@ -151,7 +151,10 @@
     "loglevel": "info",
     "type": "iot-systems",
     "enabled": true,
-    "messagebox": true,
+    "supportedMessages": {
+      "custom": true,
+      "deviceManager": true
+    },
     "licenseInformation": {
       "license": "MIT",
       "type": "free"
@@ -446,6 +449,20 @@
         "type": "string",
         "read": true,
         "write": false,
+        "def": ""
+      },
+      "native": {}
+    },
+    {
+      "_id": "info.deviceManager",
+      "type": "state",
+      "common": {
+        "role": "json",
+        "name": "Device manager communication",
+        "type": "string",
+        "read": true,
+        "write": false,
+        "expert": true,
         "def": ""
       },
       "native": {}

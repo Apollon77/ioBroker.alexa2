@@ -16,6 +16,7 @@ import {
     MUSIC_CONTROLS,
     PLAYER_CONTROLS,
 } from './lib/constants';
+import { AlexaDeviceManagement, type DmEchoDevice, type DmHistoryEntry } from './lib/deviceManagement';
 import * as shObjects from './lib/smarthomedevices';
 import { getStatusInfoText } from './lib/statusTexts';
 import type {
@@ -97,6 +98,13 @@ const USE_CRASH_CHECK = true;
 /** Adapter root directory. __dirname is build/ now, but all files are still stored next to package.json */
 const ADAPTER_DIR = join(__dirname, '..');
 
+/** The most entries of the voice history kept per device for the device manager */
+const DEVICE_HISTORY_SIZE = 50;
+/** The device manager asks Amazon for the voice history at most this often (ms) */
+const DEVICE_HISTORY_FETCH_INTERVAL = 30000;
+/** How long the details of the device manager wait for the voice history of Amazon (ms) */
+const DEVICE_HISTORY_FETCH_TIMEOUT = 10000;
+
 class Alexa2Adapter extends utils.Adapter {
     /** Assigned in main() before anything else uses it */
     private alexa!: AlexaRemoteInstance;
@@ -168,6 +176,13 @@ class Alexa2Adapter extends utils.Adapter {
     };
     private checkerInterval: ioBroker.Interval | null | undefined = null;
 
+    /** The cards of the devices in the device manager of admin */
+    private deviceManagement: AlexaDeviceManagement | null = null;
+    /** serialNumber -> voice history for the device manager, the newest entry first */
+    private deviceHistory: Record<string, DmHistoryEntry[]> = {};
+    /** When the device manager asked Amazon for the voice history the last time */
+    private deviceHistoryFetchedAt = 0;
+
     public constructor(options: Partial<utils.AdapterOptions> = {}) {
         super({ ...options, name: 'alexa2' });
 
@@ -186,6 +201,17 @@ class Alexa2Adapter extends utils.Adapter {
     }
 
     private onReady(): void {
+        this.deviceManagement = new AlexaDeviceManagement(this, {
+            isReady: () => this.initDone,
+            loginUrl: () => this.proxyUrl,
+            devices: () => this.deviceManagerDevices(),
+            hasObject: id => !!this.adapterObjects[id],
+            childIds: id =>
+                Object.keys(this.adapterObjects).filter(
+                    child => child.startsWith(`${id}.`) && !child.includes('.', id.length + 1),
+                ),
+            history: serialNumber => this.deviceManagerHistory(serialNumber),
+        });
         this.initSentry(() => {
             // Intentionally kept as before: checkInstanceObject() is started first and calls main() when done,
             // loadExistingAccessories() runs in parallel to it (the original code passed the *result* of
@@ -240,6 +266,8 @@ class Alexa2Adapter extends utils.Adapter {
                 this.shDeviceRefreshTimeoutAfterControl[timer] &&
                 this.clearTimeout(this.shDeviceRefreshTimeoutAfterControl[timer]),
         );
+
+        this.deviceManagement?.destroy();
 
         if (this.alexa) {
             this.alexa.stop();
@@ -639,6 +667,10 @@ class Alexa2Adapter extends utils.Adapter {
     }
 
     private processMessage(msg: ioBroker.Message): void {
+        if (msg.command?.startsWith('dm:')) {
+            // the messages of the device manager, answered by AlexaDeviceManagement
+            return;
+        }
         this.log.debug(`Message: ${JSON.stringify(msg)}`);
         switch (msg.command) {
             case 'getStatusInfoText':
@@ -3201,6 +3233,7 @@ class Alexa2Adapter extends utils.Adapter {
             this.log.debug(`Ignore History entry because configured: ${JSON.stringify(o)}`);
             return;
         }
+        this.rememberHistory(o);
 
         void this.setState('History.name', o.name, true);
         void this.setState('History.serialNumber', o.deviceSerialNumber, true);
@@ -3291,6 +3324,88 @@ class Alexa2Adapter extends utils.Adapter {
             }
         }
         void this.setState('History.json', JSON.stringify(jsonHistory), true);
+    }
+
+    /**
+     * Keeps an entry of the voice history for the device manager. The states "History.*" have the last entry of all
+     * devices only.
+     *
+     * @param o entry of getCustomerHistoryRecords() or of the event "ws-device-activity"
+     */
+    private rememberHistory(o: AmazonJson): void {
+        const serialNumber: unknown = o.deviceSerialNumber;
+        const ts: unknown = o.creationTimestamp;
+        if (typeof serialNumber !== 'string' || typeof ts !== 'number') {
+            return;
+        }
+        const summary: string = o.description?.summary || '';
+        let answer: string = o.alexaResponse || '';
+        const best = o.domainAttributes?.nBestList?.[0];
+        if (!answer && best) {
+            answer = best.answerText || best.text || '';
+        }
+        const list = (this.deviceHistory[serialNumber] ||= []);
+        if (list.some(entry => entry.ts === ts && entry.summary === summary)) {
+            return;
+        }
+        list.push({ ts, summary, answer });
+        list.sort((a, b) => b.ts - a.ts);
+        if (list.length > DEVICE_HISTORY_SIZE) {
+            list.length = DEVICE_HISTORY_SIZE;
+        }
+    }
+
+    /**
+     * The voice history of a device for the device manager. The entries of the last 24 hours are fetched from
+     * Amazon, at most every 30 seconds, and kept together with those that arrived since the start.
+     *
+     * @param serialNumber serial number of the device
+     */
+    private async deviceManagerHistory(serialNumber: string): Promise<DmHistoryEntry[]> {
+        if (!this.initDone) {
+            return [];
+        }
+        if (Date.now() - this.deviceHistoryFetchedAt > DEVICE_HISTORY_FETCH_INTERVAL) {
+            this.deviceHistoryFetchedAt = Date.now();
+            const records = await new Promise<AmazonJson[]>(resolve => {
+                // the details must not wait forever for Amazon. A later second resolve() is ignored
+                const timeout = this.setTimeout(() => resolve([]), DEVICE_HISTORY_FETCH_TIMEOUT);
+                this.alexa.getCustomerHistoryRecords({ maxRecordSize: 50, filter: true }, (err, res) => {
+                    this.clearTimeout(timeout);
+                    if (err) {
+                        this.log.debug(`Cannot read the voice history: ${err.message}`);
+                    }
+                    resolve(!err && Array.isArray(res) ? (res as AmazonJson[]) : []);
+                });
+            });
+            if (!this.stopped) {
+                records.forEach(record => this.rememberHistory(record));
+            }
+        }
+        return this.deviceHistory[serialNumber] || [];
+    }
+
+    /** The Echo devices and multiroom groups for the device manager: those, which have objects */
+    private deviceManagerDevices(): DmEchoDevice[] {
+        if (!this.initDone) {
+            return [];
+        }
+        const result: DmEchoDevice[] = [];
+        for (const device of Object.values(this.alexa.serialNumbers) as AlexaDevice[]) {
+            if (device.ignore || !this.adapterObjects[`Echo-Devices.${device.serialNumber}`]) {
+                continue;
+            }
+            const known = device.deviceTypeDetails;
+            result.push({
+                serialNumber: device.serialNumber,
+                name: device._name,
+                model: known && known.name !== 'Unknown' ? known.name : device.deviceType,
+                deviceType: device.deviceType,
+                icon: known?.icon,
+                isGroup: !!device.isMultiroomDevice,
+            });
+        }
+        return result;
     }
 
     private iterateMultiroom(
@@ -7911,6 +8026,7 @@ class Alexa2Adapter extends utils.Adapter {
                                                         this.subscribeStates('*');
                                                         this.subscribeObjects('*');
                                                         this.initDone = true;
+                                                        void this.deviceManagement?.devicesChanged();
 
                                                         this.updateHistory(() => {
                                                             this.updateDeviceConfigurationStates(() => {

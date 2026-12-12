@@ -41,6 +41,8 @@ The integration test aborts if a js-controller is already running on the machine
 | `src/lib/constants.ts` | `KNOWN_DEVICE_TYPES` (device type id -> name/icon/commandSupport) and the command/control state definitions |
 | `src/lib/smarthomedevices.ts` | Smart-Home capability -> state definitions, color tables, `configureCapabilityObject()` |
 | `src/lib/statusTexts.ts` | translated status line for the config dialog (`getStatusInfoText` message) |
+| `src/lib/deviceManagement.ts` | device manager of admin (`@iobroker/dm-utils`): a card per Echo and per player (Echos and multiroom groups). Controls and actions only write the adapter's own states (ack=false); the adapter side is the `AlexaDmService` built in `onReady()` |
+| `src/lib/dmTexts.ts` | translated texts of the device manager |
 | `src/lib/types.ts` | `AlexaDevice`, `AlexaRemoteInstance` and the shapes of the Amazon responses the code relies on |
 | `src/lib/adapter-config.d.ts` | augments `ioBroker.AdapterConfig` — keep in sync with `native` in io-package.json and admin/jsonConfig.json |
 | `src/types/nearest-color.d.ts` | typings for `nearest-color` |

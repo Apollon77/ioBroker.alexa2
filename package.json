@@ -32,6 +32,7 @@
   },
   "dependencies": {
     "@iobroker/adapter-core": "^3.4.3",
+    "@iobroker/dm-utils": "^3.2.2",
     "alexa-remote2": "^8.1.1",
     "nearest-color": "^0.4.4",
     "rrule": "^2.8.1"

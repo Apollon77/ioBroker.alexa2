@@ -36,5 +36,6 @@
     "Proxy-Port": "Porta proxy",
     "(0 = random port)": "(0 = porta casuale)",
     "Proxy Binding to certain IP": "Collegamento a determinati indirizzi IP",
-    "External Container-IP (Docker)": "External Container-IP (Docker)"
+    "External Container-IP (Docker)": "External Container-IP (Docker)",
+    "Devices": "Dispositivi"
 }

@@ -36,5 +36,6 @@
     "Proxy-Port": "Proxy-Port",
     "(0 = random port)": "(0 = willekeurige poort)",
     "Proxy Binding to certain IP": "Proxy-binding aan bepaalde IP",
-    "External Container-IP (Docker)": "External Container-IP (Docker)"
+    "External Container-IP (Docker)": "External Container-IP (Docker)",
+    "Devices": "Apparaten"
 }
