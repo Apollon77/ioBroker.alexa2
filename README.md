@@ -509,6 +509,7 @@ If you region is not present, and you find out the value, do not hesitate to enr
 ### **WORK IN PROGRESS**
 * (@Apollon77, @reloxx13, @fkhr79) Optimize cookie, login and cookie refresh handling
 * (@GermanBluefox, @Apollon77) Fix lost push updates, e.g. for player state and media
+* (@Apollon77) Detect a lost push connection and reconnect, and retry when the first push connection fails
 * (@dmunozfer) Fix updating of list items
 * (@Voodoo2man) Add `Commands.reboot` to restart Echo devices that support it
 
