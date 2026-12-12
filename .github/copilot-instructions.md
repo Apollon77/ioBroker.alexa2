@@ -7,19 +7,20 @@ Always reference these instructions first and fallback to search or bash command
 
 ### Bootstrap, Build, and Test the Repository:
 - `npm install` -- Install dependencies. Takes ~40 seconds. NEVER CANCEL.
-- `npm test` -- Run complete test suite. Takes ~55 seconds. NEVER CANCEL. Set timeout to 90+ seconds.
+- `npm test` -- Validate package.json, io-package.json and the translation files. Takes a few seconds. Needs internet access.
+- `npm run test:integration` -- Start the adapter in a real js-controller. Takes 1-2 minutes. NEVER CANCEL. Set timeout to 300+ seconds.
 - `npx eslint main.js lib/ test/ --ext .js` -- Lint main code files. Admin files have known translation issues.
 
 ### Timing Expectations:
 - **NEVER CANCEL**: npm install takes 40 seconds. Wait for completion.
-- **NEVER CANCEL**: npm test takes 55 seconds total. Set timeout to 90+ seconds minimum.
-- **NEVER CANCEL**: The test includes full ioBroker js-controller setup which can take 30+ seconds just for initialization.
+- **NEVER CANCEL**: npm run test:integration takes 1-2 minutes. Set timeout to 300+ seconds minimum.
+- **NEVER CANCEL**: The integration test includes full ioBroker js-controller setup which can take 30+ seconds just for initialization.
 
 ### Manual Validation After Changes:
-- ALWAYS run `npm test` after making any code changes to ensure adapter functionality
+- ALWAYS run `npm test` and `npm run test:integration` after making any code changes to ensure adapter functionality
 - ALWAYS run ESLint on modified files: `npx eslint <modified-files> --ext .js`
 - The adapter cannot be run standalone - it requires ioBroker infrastructure
-- Tests automatically validate adapter startup, configuration, and shutdown sequences
+- The integration tests validate the adapter startup and the `getStatusInfo` message
 - DO NOT attempt to run main.js directly - it requires ioBroker adapter-core framework
 
 ## Project Structure and Navigation
@@ -39,9 +40,8 @@ Always reference these instructions first and fallback to search or bash command
 │   ├── words.js           # i18n translations (has known ESLint issues)
 │   └── icons/             # Device type icons
 ├── test/
-│   ├── testAdapter.js     # Main adapter functionality tests
-│   ├── testPackageFiles.js # Package validation tests
-│   └── lib/setup.js       # Test infrastructure and js-controller setup
+│   ├── integrationAdapter.js # Starts the adapter in a real js-controller
+│   └── packageFiles.js    # Package validation tests
 └── .github/workflows/     # CI/CD pipeline configuration
 ```
 
@@ -49,32 +49,32 @@ Always reference these instructions first and fallback to search or bash command
 - **main.js**: Core adapter logic, Alexa API integration, device management
 - **lib/smarthomedevices.js**: Smart home device capability definitions for various device types
 - **admin/index_m.html**: Admin configuration interface for credentials and settings  
-- **test/lib/setup.js**: Complex test infrastructure that sets up js-controller environment
+- **test/**: Uses `@iobroker/testing`, which installs and starts the js-controller
 
 ## Validation Scenarios
 
 ### Always Run These Validation Steps:
-1. **Install and Test**: `npm install && npm test` - Ensures all dependencies work and adapter can start properly
+1. **Install and Test**: `npm install && npm test && npm run test:integration` - Ensures all dependencies work and adapter can start properly
 2. **Lint Check**: `npx eslint main.js lib/ test/ --ext .js` - Check code quality (ignore admin/words.js issues)
-3. **Package Validation**: Tests automatically validate package.json and io-package.json consistency
+3. **Package Validation**: `npm test` validates package.json and io-package.json consistency
 
 ### Manual Testing Scenarios:
 - The adapter requires Amazon Alexa account credentials which cannot be tested in CI
-- Tests validate adapter initialization, configuration loading, and proper shutdown
+- The integration tests validate that the adapter starts and answers `getStatusInfo` without an Amazon login
 - Real functionality requires proxy-based authentication flow with Amazon
-- Tests use mock/stub behavior for core adapter lifecycle validation
 
 ## Common Tasks
 
 ### Dependencies and Requirements:
-- **Node.js**: 16+ required (package.json engines), tested with 20.x
+- **Node.js**: 16+ required (package.json engines). Development and tests need 22.19+. CI tests 22.x, 24.x and 26.x
 - **npm**: Standard package manager, uses package-lock.json
 - **@iobroker/adapter-core**: ^3.2.3 - Core ioBroker adapter framework
 - **alexa-remote2**: ^8.0.2 - Amazon Alexa API integration library
 
 ### npm Scripts Available:
 ```bash
-npm test          # Run mocha test suite (takes ~55s)
+npm test          # Validate the package files
+npm run test:integration # Start the adapter in a real js-controller
 npm run release   # Release automation (requires tokens)
 npm run translate # Translation management
 ```
@@ -86,9 +86,9 @@ npm run translate # Translation management
 - admin/words.js has known translation format issues - ignore ESLint errors in this file
 
 ### GitHub Actions Workflow:
-- Runs on Node.js 18.x, 20.x, 22.x, 24.x across Ubuntu, Windows, macOS
-- check-and-lint job: `npm ci` only (linting commented out in workflow)
-- adapter-tests job: `npm ci && npm test` 
+- Runs on Node.js 22.x, 24.x, 26.x across Ubuntu, Windows, macOS
+- check-and-lint job: `npm ci && npm run test:package` (linting is not enabled)
+- adapter-tests job: `npm ci && npm run test:integration`
 - Deployment triggers on tagged releases
 
 ## Architecture Notes
@@ -105,7 +105,7 @@ npm run translate # Translation management
 - Sentry integration for error reporting (optional)
 
 ### Test Infrastructure:
-- Uses complex test setup that installs and configures js-controller
+- Uses `@iobroker/testing` to install and configure js-controller in a temporary directory
 - Creates temporary ioBroker instance with Redis backends
 - Tests adapter lifecycle, not actual Amazon Alexa functionality
 - Mock/stub approach for external API dependencies
@@ -113,7 +113,7 @@ npm run translate # Translation management
 ## Troubleshooting
 
 ### Common Issues:
-- **Test timeouts**: Always set 90+ second timeouts for npm test
+- **Test timeouts**: Always set 300+ second timeouts for npm run test:integration
 - **ESLint errors in admin/words.js**: These are translation files with specific format requirements - ignore
 - **Cannot run main.js directly**: Requires ioBroker adapter-core framework and configuration
 - **Missing dependencies**: Always run `npm install` before any other commands
