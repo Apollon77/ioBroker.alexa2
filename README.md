@@ -505,7 +505,11 @@ If you region is not present, and you find out the value, do not hesitate to enr
 
 ## Changelog
 
-<!-- ### **WORK IN PROGRESS** -->
+### **WORK IN PROGRESS**
+* (@Apollon77, @reloxx13, @fkhr79) Optimize cookie, login and cookie refresh handling
+* (@GermanBluefox, @Apollon77) Fix lost push updates, e.g. for player state and media
+* (@dmunozfer) Fix updating of list items
+
 ### 3.28.3 (2026-07-06)
 * (@Apollon77) Fix the proxy login process when no static port is specified
 
