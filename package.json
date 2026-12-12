@@ -43,13 +43,14 @@
     "@alcalzone/release-script-plugin-license": "^5.2.2",
     "@iobroker/dev-server": "^0.8.0",
     "@iobroker/adapter-dev": "^1.5.0",
-    "eslint": "^8.57.1",
-    "mocha": "^11.8.0",
-    "chai": "^4.5.0"
+    "@iobroker/testing": "^6.2.2",
+    "eslint": "^8.57.1"
   },
   "main": "main.js",
   "scripts": {
-    "test": "node node_modules/mocha/bin/mocha --exit",
+    "test:package": "mocha test/packageFiles --exit",
+    "test:integration": "mocha test/integrationAdapter --exit",
+    "test": "npm run test:package",
     "release": "release-script",
     "translate": "translate-adapter",
     "dev-server": "dev-server"
