@@ -2673,7 +2673,7 @@ function createStatesForDevice(device, additionalDeviceData) {
                                     setOrUpdateObject(`${devId}.Commands`, {type: 'channel'});
                                     for (const c of Object.keys(commands)) {
                                         if (c === 'notification' && device.isMultiroomDevice) continue;
-                                        if (c === 'reboot' && (!device.capabilities.includes('ALEXA_DEVICE_REBOOT') || typeof alexa.rebootDevice !== 'function')) continue;
+                                        if (c === 'reboot' && !device.capabilities.includes('ALEXA_DEVICE_REBOOT')) continue;
                                         const obj = JSON.parse (JSON.stringify (commands[c]));
                                         if (c === 'sound' && routineSounds && Object.keys(routineSounds).length) {
                                             obj.common.states = routineSounds;
@@ -2685,11 +2685,6 @@ function createStatesForDevice(device, additionalDeviceData) {
                                             command = commands[command].command || command;
                                             if (command === 'reboot') {
                                                 if (!value) return;
-                                                if (typeof alexa.rebootDevice !== 'function') {
-                                                    adapter.log.error(`${device.serialNumber} Reboot is not supported by the installed alexa-remote2 version`);
-                                                    adapter.setState(`Echo-Devices.${device.serialNumber}.Commands.reboot`, false, true);
-                                                    return;
-                                                }
                                                 alexa.rebootDevice(device, err => {
                                                     if (err) {
                                                         adapter.log.error(`${device.serialNumber} Error rebooting device: ${err}`);
