@@ -22,9 +22,7 @@ concurrency:
   cancel-in-progress: true
 
 permissions:
-  id-token: write  # Required for OIDC
-  contents: write
-  pull-requests: read
+  contents: read
 
 jobs:
   # Performs quick checks before the expensive test runs
@@ -59,6 +57,11 @@ jobs:
   # Deploys the final package to NPM
   deploy:
     needs: [adapter-tests]
+
+    permissions:
+      id-token: write  # Required for OIDC
+      contents: write
+      pull-requests: read
 
     # Trigger this step only when a commit on master is tagged with a version number
     if: |
