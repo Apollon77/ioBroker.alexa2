@@ -82,6 +82,7 @@ export const COMMANDS: Record<string, ControlDefinition> = {
     singasong: { val: false, common: { type: 'boolean', read: false, write: true, role: 'button' } },
     tellstory: { val: false, common: { type: 'boolean', read: false, write: true, role: 'button' } },
     deviceStop: { val: false, common: { type: 'boolean', read: false, write: true, role: 'button' } },
+    reboot: { val: false, common: { type: 'boolean', read: false, write: true, role: 'button' } },
     calendarToday: { val: false, common: { type: 'boolean', read: false, write: true, role: 'button' } },
     calendarTomorrow: { val: false, common: { type: 'boolean', read: false, write: true, role: 'button' } },
     calendarNext: { val: false, common: { type: 'boolean', read: false, write: true, role: 'button' } },

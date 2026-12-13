@@ -17,6 +17,7 @@ import {
     PLAYER_CONTROLS,
 } from './lib/constants';
 import { AlexaDeviceManagement, type DmEchoDevice, type DmHistoryEntry } from './lib/deviceManagement';
+import { getHelpText, HELP_COMMANDS } from './lib/help';
 import * as shObjects from './lib/smarthomedevices';
 import { getStatusInfoText } from './lib/statusTexts';
 import type {
@@ -226,7 +227,6 @@ class Alexa2Adapter extends utils.Adapter {
         return this.alexa.find(serialOrName) as AlexaDevice | null;
     }
 
-    // ---- converted from main.js (part A) ----
     private onUnload(callback: () => void): void {
         this.stopped = true;
         if (this.resetCrashCheckerTimeout) {
@@ -673,6 +673,16 @@ class Alexa2Adapter extends utils.Adapter {
         }
         this.log.debug(`Message: ${JSON.stringify(msg)}`);
         switch (msg.command) {
+            case 'help':
+                if (msg.callback) {
+                    this.sendTo(
+                        msg.from,
+                        msg.command,
+                        { help: getHelpText(this.namespace), commands: HELP_COMMANDS },
+                        msg.callback,
+                    );
+                }
+                break;
             case 'getStatusInfoText':
                 // Status line of the JsonConfig instance settings (textSendTo)
                 if (msg.callback) {
@@ -1389,7 +1399,6 @@ class Alexa2Adapter extends utils.Adapter {
         });
     }
 
-    // ---- converted from main.js (part B) ----
     /**
      * alexa-remote2 smart home methods typed as they are really implemented and used here.
      * The typings of alexa-remote2 declare the callbacks/entityType as mandatory and parameters as string[].
@@ -1540,7 +1549,7 @@ class Alexa2Adapter extends utils.Adapter {
             return callback && callback();
         }
 
-        // Cache file stays in the adapter root directory (was path.join(__dirname, ...) in main.js)
+        // Cache file stays in the adapter root directory
         const cachedDeviceStatesFileName = join(ADAPTER_DIR, `cachedDeviceStates.${this.namespace}.json`);
         try {
             if (existsSync(cachedDeviceStatesFileName)) {
@@ -1574,7 +1583,7 @@ class Alexa2Adapter extends utils.Adapter {
     }
 
     /**
-     * @param entityId entity id of the device - for groups this is an array of entity ids (as in main.js)
+     * @param entityId entity id of the device - for groups this is an array of entity ids
      * @param objs capability objects of a namespace (with selectorName), action objects or a single object
      * @param selectorName property name to select from objs or null
      * @param changedParamName name of the changed parameter
@@ -1994,7 +2003,7 @@ class Alexa2Adapter extends utils.Adapter {
     private getCachedSmarthomeDevices(
         callback: (err: Error | null | undefined, res: AmazonJson | null | undefined) => void,
     ): void {
-        // Cache file stays in the adapter root directory (was path.join(__dirname, ...) in main.js)
+        // Cache file stays in the adapter root directory
         const cachedDevicesFilename = join(ADAPTER_DIR, `cachedDevices.${this.namespace}.json`);
 
         const getCachedDeviceList = (ignoreTimestamp?: boolean): AmazonJson | null => {
@@ -2083,8 +2092,7 @@ class Alexa2Adapter extends utils.Adapter {
     }
 
     /**
-     * Callback receives the error of getCachedSmarthomeDevices() (if any) - as in main.js.
-     * A callback without parameters (as listed in the contract) is assignable to this type.
+     * Callback receives the error of getCachedSmarthomeDevices() (if any).
      */
     private createSmarthomeStates(callback?: (err?: Error | null) => void): void {
         if (!this.config.synchronizeSmartHomeDevices) {
@@ -2254,7 +2262,6 @@ class Alexa2Adapter extends utils.Adapter {
                                         this.shAlexa.setEnablementForSmarthomeDevice(n, val);
                                     },
                                 );
-                                // values were bound via .bind(alexa, ...) in main.js
                                 const deleteEntityId: string = shDevice.entityId;
                                 this.setOrUpdateObject(
                                     `Smart-Home-Devices.${shDevice.entityId}.#delete`,
@@ -2311,7 +2318,7 @@ class Alexa2Adapter extends utils.Adapter {
                                             ) {
                                                 continue;
                                             } else if (!cap.properties.retrievable) {
-                                                // NOTE: capabilitiesReadable is assigned but never read (as in main.js)
+                                                // NOTE: capabilitiesReadable is assigned but never read
                                                 capabilitiesReadable = capabilitiesReadable || false;
                                                 if (!(
                                                     cap.properties.proactivelyReported &&
@@ -2422,7 +2429,6 @@ class Alexa2Adapter extends utils.Adapter {
                                                         });
                                                     }
 
-                                                    // values were bound via .bind(alexa, ...) in main.js
                                                     const entityId: string = shDevice.entityId;
                                                     const paramName = origName;
                                                     const applianceId: string = shDevice.applianceId;
@@ -2696,7 +2702,6 @@ class Alexa2Adapter extends utils.Adapter {
                                             }
                                             obj.native.readable = readable;
 
-                                            // values were bound via .bind(alexa, ...) in main.js
                                             const entityId: string = shDevice.entityId;
                                             const paramName = obj.common.name;
                                             const applianceId: string = shDevice.applianceId;
@@ -2876,7 +2881,6 @@ class Alexa2Adapter extends utils.Adapter {
                                         `Smarthome-Device ${shDevice.entityId} is readable / cloud readable (${capabilitiesCloudReadable})`,
                                     );
                                     readableCounter++;
-                                    // value was bound via .bind(alexa, ...) in main.js
                                     const applianceId: string = shDevice.applianceId;
                                     this.setOrUpdateObject(
                                         `Smart-Home-Devices.${shDevice.entityId}.#query`,
@@ -2984,7 +2988,6 @@ class Alexa2Adapter extends utils.Adapter {
                                     object: groupData,
                                 },
                             });
-                            // value was bound via .bind(alexa, i) in main.js
                             const groupEntityId = i;
                             this.setOrUpdateObject(
                                 `Smart-Home-Devices.${groupIdShort}.#delete`,
@@ -3003,10 +3006,10 @@ class Alexa2Adapter extends utils.Adapter {
                                 }
                                 //obj.common.read = false;
 
-                                // values were bound via .bind(alexa, ...) in main.js, i.e. evaluated now (not when called)
+                                // evaluated now, not when the state is changed
                                 const entityId = Object.keys(groupParamData.entityIds);
                                 const paramName = obj.common.name;
-                                // NOTE: this is an array of appliance ids (bound like this in main.js), used as if it were
+                                // NOTE: this is an array of appliance ids, used as if it were
                                 // a single id: as object key it becomes 'id1,id2', and applianceId.startsWith() below throws
                                 // a TypeError. Kept as before, the cast only exists to keep the original code compiling.
                                 const applianceId = Object.keys(groupParamData.applianceIds) as unknown as string;
@@ -3139,7 +3142,6 @@ class Alexa2Adapter extends utils.Adapter {
         });
     }
 
-    // ---- converted from main.js (part C) ----
     private scheduleHistoryUpdate(delay?: number): void {
         if (delay === undefined) {
             // NOTE: checks updateStateInterval and not updateHistoryInterval - kept as before
@@ -4083,6 +4085,12 @@ class Alexa2Adapter extends utils.Adapter {
                                             if (c === 'notification' && device.isMultiroomDevice) {
                                                 continue;
                                             }
+                                            if (
+                                                c === 'reboot' &&
+                                                !device.capabilities.includes('ALEXA_DEVICE_REBOOT')
+                                            ) {
+                                                continue;
+                                            }
                                             const obj: (typeof COMMANDS)[string] = JSON.parse(
                                                 JSON.stringify(COMMANDS[c]),
                                             );
@@ -4108,6 +4116,20 @@ class Alexa2Adapter extends utils.Adapter {
                                                 obj.val,
                                                 (value: SequenceCommandValue) => {
                                                     const command = COMMANDS[c].command || c;
+                                                    if (command === 'reboot') {
+                                                        if (!value) {
+                                                            return;
+                                                        }
+                                                        this.alexa.rebootDevice(device, err => {
+                                                            if (err) {
+                                                                this.log.error(
+                                                                    `${device.serialNumber} Error rebooting device: ${err}`,
+                                                                );
+                                                            }
+                                                            void this.setState(`${devId}.Commands.reboot`, false, true);
+                                                        });
+                                                        return;
+                                                    }
                                                     const commandsToExecute: SequenceCommandEntry[] = [];
                                                     const speakVolumeCommands: SequenceCommandEntry[] = [];
                                                     const speakVolumeResetCommands: SequenceCommandEntry[] = [];
@@ -4885,7 +4907,6 @@ class Alexa2Adapter extends utils.Adapter {
         });
     }
 
-    // ---- converted from main.js (part D) ----
     private async createDeviceStates(
         serialOrName: string | AlexaDevice,
         additionalDeviceData?: AdditionalDeviceData | null,
@@ -6905,7 +6926,6 @@ class Alexa2Adapter extends utils.Adapter {
         doIt();
     }
 
-    // ---- converted from main.js (part E) ----
     private getLists(listId?: string | null | (() => void), callback?: () => void): void {
         if (typeof listId === 'function') {
             callback = listId;

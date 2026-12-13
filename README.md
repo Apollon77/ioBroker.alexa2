@@ -106,6 +106,7 @@ With Commands, you can trigger some actions on your Alexa-Device. If you use the
 | traffic       | Traffic news                                                                                                                                                                        | Button                                                                                                       |
 | weather       | Weather news                                                                                                                                                                        | Button                                                                                                       |
 | deviceStop    | Stop all actions on device                                                                                                                                                          | Button                                                                                                       |
+| reboot        | Restart the device. Only available for devices that support it                                                                                                                      | Button                                                                                                       |
 | notification  | Send text notification to customer of the device                                                                                                                                    | Text, optionally specify title "title;text"                                                                  |
 | announcement  | Play announcement (like speak but with Bing before text) <br>*Note: will only work if announcements (for this device) are activated and the device is not in "do not disturb"-mode* | Text                                                                                                         |
 | ssml          | Speak SSML XML string <br>*Note: will only work if announcements (for this device) are activated and the device is not in "do not disturb"-mode*                                    | Text                                                                                                         |
@@ -431,6 +432,9 @@ A structure like the following is possible:
 
 ```
 
+## Messages for scripts and AI agents
+`sendTo('alexa2.0', 'help', {})` answers `{ help, commands }`: a description of the messages and of the most important command states for AI agents (e.g. pi-agent) and script authors, and the list of the messages with `write` (`true` if the message has an effect on a device).
+
 ## Troubleshooting
 
 ### Problem with Cookie determination with SMS based 2FA flow
@@ -509,7 +513,15 @@ If your region is not present, and you find out the value, do not hesitate to en
 * (@GermanBluefox) Breaking change: Node.js >= 22.19.0, js-controller >= 6.0.11 and admin >= 7.0.0 are required now
 * (@GermanBluefox) The adapter was refactored to TypeScript
 * (@GermanBluefox) The configuration dialog was migrated to JsonConfig
+* (@GermanBluefox) Added the message `help`: a description of all messages and the most important states for AI agents and script authors
 * (@GermanBluefox) Added the device manager: every Echo shows its status, "do not disturb", announcements, voice commands, alarms and its voice history; every Echo and multiroom group has a player card with cover, title, play/pause, previous/next, volume, shuffle and repeat. The devices are also shown in the tab "Devices" of the instance settings
+
+### 3.29.0 (2026-12-13)
+* (@Apollon77, @reloxx13, @fkhr79) Optimize cookie, login and cookie refresh handling
+* (@GermanBluefox, @Apollon77) Fix lost push updates, e.g. for player state and media
+* (@Apollon77) Detect a lost push connection and reconnect, and retry when the first push connection fails
+* (@dmunozfer) Fix updating of list items
+* (@Voodoo2man) Add `Commands.reboot` to restart Echo devices that support it
 
 ### 3.28.3 (2026-07-06)
 * (@Apollon77) Fix the proxy login process when no static port is specified
