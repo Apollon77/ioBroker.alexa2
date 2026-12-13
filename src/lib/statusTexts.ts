@@ -30,7 +30,7 @@ const STATUS_INFO: Record<string, string> = {
     pt: 'Os cookies da Alexa são atuais e foram atualizados pela última vez em %s',
     ru: 'Alexa-Cookies обновлены и обновлены до %s',
     uk: 'Файли cookie Alexa оновлені та останнє оновлення %s',
-    'zh-cn': 'Alexa-Cookies是最新的，最后更新于％s',
+    'zh-cn': 'Alexa-Cookies是最新的，最后更新于%s',
 };
 
 function translate(texts: Record<string, string>, lang: string | undefined, value: string): string {

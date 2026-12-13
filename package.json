@@ -1,6 +1,6 @@
 {
   "name": "iobroker.alexa2",
-  "version": "3.28.3",
+  "version": "3.29.0",
   "description": "Remote control for Alexa (Amazon Echo)",
   "author": {
     "name": "Apollon77",
@@ -32,7 +32,7 @@
   },
   "dependencies": {
     "@iobroker/adapter-core": "^3.4.3",
-    "alexa-remote2": "^8.1.1",
+    "alexa-remote2": "^8.2.1",
     "nearest-color": "^0.4.4",
     "rrule": "^2.8.1"
   },
@@ -47,6 +47,7 @@
     "@iobroker/types": "^7.2.3",
     "@tsconfig/node22": "^22.0.6",
     "@types/node": "^22.20.4",
+    "rimraf": "^6.1.3",
     "typescript": "~6.0.3"
   },
   "main": "build/main.js",
@@ -57,23 +58,20 @@
     "LICENSE"
   ],
   "scripts": {
-    "build": "tsc -p tsconfig.build.json",
-    "watch": "tsc -p tsconfig.build.json --watch",
-    "check": "tsc -p tsconfig.json --noEmit",
-    "lint": "eslint -c eslint.config.mjs",
+    "prebuild": "rimraf build",
+    "build": "build-adapter ts",
+    "watch": "build-adapter ts --watch",
+    "check": "tsc --noEmit",
+    "lint": "eslint -c eslint.config.mjs .",
     "test:package": "mocha test/packageFiles --exit",
     "test:integration": "mocha test/integrationAdapter --exit",
     "test": "npm run test:package",
-    "translate": "translate-adapter -b admin/i18n/en.json",
+    "translate": "translate-adapter",
     "dev-server": "dev-server",
-    "release": "release-script --noPush -y",
-    "release-patch": "release-script patch --yes",
-    "release-minor": "release-script minor --yes",
-    "release-major": "release-script major --yes",
-    "update-packages": "npx npm-check-updates --upgrade",
-    "npm": "npm install"
+    "release": "release-script"
   },
   "bugs": {
     "url": "https://github.com/Apollon77/ioBroker.alexa2/issues"
-  }
+  },
+  "readmeFilename": "README.md"
 }

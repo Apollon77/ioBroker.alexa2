@@ -120,6 +120,16 @@ export interface AlexaDevice extends Serial {
     setDeviceAscendingAlarmState(ascendingAlarmEnabled: boolean, callback?: AlexaCallback): void;
     getDeviceNotificationDefaultSound(notificationType: string, callback: AlexaCallback): void;
     setDeviceNotificationDefaultSound(notificationType: string, soundId: string, callback?: AlexaCallback): void;
+    /** Volume used for speak/announcement/ssml commands, set via Commands.speak-volume */
+    speakVolume?: number;
+    timerNotificationSounds?: NotificationSoundEntry[];
+    timerNotificationSoundsStateList?: Record<string, string>;
+    /** Set for app main devices (deviceType A2IVLV5VM2W81) that are ignored by the adapter */
+    ignore?: boolean;
+    /** Filled in createStatesForDevice(), incl. the music alarm entries with "MUSIC-" prefixed ids */
+    alarmNotificationSounds?: NotificationSoundDefinition[];
+    /** id -> display name, used as common.states */
+    alarmNotificationSoundsStateList?: Record<string, string>;
 }
 
 /** Minimal interface of the Sentry object handed out by the sentry plugin */
@@ -139,7 +149,6 @@ export type AlexaRemoteInstance = AlexaRemote & {
     _options: Record<string, any>;
 };
 
-// ---- types of part A ----
 /** Payload of the "sendSequenceCommand" message (sendTo) */
 export interface SequenceCommandMessage {
     sequenceNodes?: MultiSequenceCommand[];
@@ -193,7 +202,6 @@ export interface DevicePreferencesResponse {
     devicePreferences?: DevicePreferencesEntry[];
 }
 
-// ---- types of part B ----
 /** Property of a smart home appliance that is queried (namespace = capability interfaceName) */
 export interface ShQueryProperty {
     namespace: string;
@@ -305,14 +313,9 @@ export interface ShAlexaRemoteApi {
     deleteSmarthomeGroup(smarthomeGroup: string, callback?: AlexaCallback): void;
 }
 
-// ---- types of part C ----
-// ---------------------------------------------------------------------------------------------------------------------
-// Part C: history, multiroom iteration, creation of the device states
-// ---------------------------------------------------------------------------------------------------------------------
-
 /**
  * Notification sound as returned by device.getNotificationSounds() (fields used in createStatesForDevice() are
- * required here). Assignable to NotificationSoundDefinition of part D (type of device.alarmNotificationSounds).
+ * required here). Assignable to NotificationSoundDefinition (type of device.alarmNotificationSounds).
  */
 export interface NotificationSoundEntry {
     id: string;
@@ -401,25 +404,12 @@ export type SequenceCommandEntry = SequenceCommandNode | SequenceCommandGroup;
 export type MultiroomCommandCallback = (iteratorDevice: AlexaDevice, nextCallback?: () => void) => void;
 
 /**
- * Fields part C stores on the alexa-remote2 device objects (interface merging with AlexaDevice).
- * `ignore`, `alarmNotificationSounds` and `alarmNotificationSoundsStateList` are declared by part D (D.types.ts.txt)
- * and are therefore not repeated here.
- */
-export interface AlexaDevice {
-    /** Volume used for speak/announcement/ssml commands, set via Commands.speak-volume */
-    speakVolume?: number;
-    timerNotificationSounds?: NotificationSoundEntry[];
-    timerNotificationSoundsStateList?: Record<string, string>;
-}
-
-/**
  * Signatures of alexa-remote2 methods as the adapter calls them.
  * The library typings require callbacks that are optional in the implementation, restrict commands to string unions
  * the adapter does not use (FireTV/skill/sound commands are passed dynamically), and know neither the `filter`
  * option of getCustomerHistoryRecords() nor routine objects for executeAutomationRoutine().
  * Callbacks are intentionally NOT added at the call sites, because e.g. sendCommand('volume') calls the callback
  * without checking it.
- * Needs a `declare module 'alexa-remote2'` block with `export default interface AlexaRemote` (see notes of part C).
  */
 declare module 'alexa-remote2' {
     // `export default` is required: a plain `interface AlexaRemote` does NOT merge with the default exported class
@@ -450,24 +440,15 @@ declare module 'alexa-remote2' {
             searchPhrase: string,
             callback?: AlexaCallback,
         ): void;
+        getListItems(listId: string, callback: AlexaCallback): void;
+        addListItem(listId: string, options: Record<string, unknown>): void;
+        updateListItem(listId: string, listItemId: string, options: Record<string, unknown>): void;
+        deleteListItem(listId: string, listItemId: string, options: Record<string, unknown>): void;
+        getAutomationRoutines(callback: AlexaCallback): void;
+        getConversations(callback: AlexaCallback): void;
+        /** The typings miss the 2nd parameter lastMessageId */
+        deleteConversation(conversationId: string, lastMessageId: number | undefined, callback: AlexaCallback): void;
     }
-}
-
-// ---- types of part D ----
-// ---------- Part D: device/bluetooth/notification/player states ----------
-
-/**
- * Fields the adapter (parts C and D) adds to the device objects of alexa-remote2.
- * Declared via interface merging - if part C declares the same fields, merge both into the AlexaDevice interface
- * above (merged declarations of the same property must have identical types).
- */
-export interface AlexaDevice {
-    /** Set for app main devices (deviceType A2IVLV5VM2W81) that are ignored by the adapter */
-    ignore?: boolean;
-    /** Filled in createStatesForDevice() (part C), incl. the music alarm entries with "MUSIC-" prefixed ids */
-    alarmNotificationSounds?: NotificationSoundDefinition[];
-    /** id -> display name, used as common.states */
-    alarmNotificationSoundsStateList?: Record<string, string>;
 }
 
 /** Notification sound as returned by getNotificationSounds() (music entries additionally have origId) */
@@ -624,11 +605,6 @@ export interface PlayerStatusData {
     playingInGroup: boolean;
     playingInGroupId: string;
 }
-
-// ---- types of part E ----
-// ---------------------------------------------------------------------------------------------------------------------
-// Part E: lists, routines, communication users, main()
-// ---------------------------------------------------------------------------------------------------------------------
 
 /**
  * List as delivered by alexa.getLists()/alexa.getList() (already mapped by alexa-remote2) and modified by the adapter.
@@ -843,24 +819,4 @@ export interface WsNotificationChangePayload extends WsDevicePayload {
     eventType: string;
     notificationId: string;
     notificationVersion?: number;
-}
-
-/**
- * alexa-remote2 overloads that are used by part E (lists, routines, contacts), but are missing in the typings:
- * the library detects shifted arguments (a function given as options/limit) and has optional callbacks.
- * Callbacks are intentionally NOT added at the call sites, nothing changes at runtime.
- * As in part C: `export default` is required, a plain `interface AlexaRemote` does NOT merge with the default
- * exported class.
- */
-declare module 'alexa-remote2' {
-    export default interface AlexaRemote {
-        getListItems(listId: string, callback: AlexaCallback): void;
-        addListItem(listId: string, options: Record<string, unknown>): void;
-        updateListItem(listId: string, listItemId: string, options: Record<string, unknown>): void;
-        deleteListItem(listId: string, listItemId: string, options: Record<string, unknown>): void;
-        getAutomationRoutines(callback: AlexaCallback): void;
-        getConversations(callback: AlexaCallback): void;
-        /** The typings miss the 2nd parameter lastMessageId */
-        deleteConversation(conversationId: string, lastMessageId: number | undefined, callback: AlexaCallback): void;
-    }
 }

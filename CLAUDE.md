@@ -17,7 +17,7 @@ tests.
 ## Commands
 
 ```bash
-npm run build                             # tsc -p tsconfig.build.json  -> build/
+npm run build                             # build-adapter ts (type check + esbuild) -> build/
 npm run watch                             # same in watch mode
 npm run check                             # type check only (tsconfig.json, noEmit)
 npm run lint                              # eslint (@iobroker/eslint-config, flat config)
@@ -26,7 +26,7 @@ npx eslint -c eslint.config.mjs --fix src # autofix + prettier formatting
 npm run test:package                      # validates package.json / io-package.json / admin JSON (fast)
 npm run test:integration                  # starts a real js-controller + adapter instance
 npm run translate                         # translate admin/i18n/en.json into the other languages
-npm run release-patch                     # @alcalzone/release-script, moves README changelog into io-package news
+npm run release patch                     # @alcalzone/release-script, moves README changelog into io-package news
 ```
 
 There is deliberately **no `prepare` script** — `npm ci` does not build. Because `build/` is neither committed nor
