@@ -16,6 +16,7 @@ import {
     type JsonFormSchema,
     type StatusIndicator,
 } from '@iobroker/dm-utils';
+import type { DeviceHistoryEntry } from './deviceHistory';
 import { format, TEXTS as T } from './dmTexts';
 
 /** An Echo device or a multiroom group, as the device manager shows it */
@@ -32,16 +33,6 @@ export interface DmEchoDevice {
     isGroup: boolean;
 }
 
-/** An entry of the voice history */
-export interface DmHistoryEntry {
-    /** When it was said (ms) */
-    ts: number;
-    /** What was said */
-    summary: string;
-    /** What Alexa answered */
-    answer: string;
-}
-
 /** What the device manager needs from the adapter */
 export interface AlexaDmService {
     /** True as soon as the devices and their objects are created */
@@ -55,7 +46,7 @@ export interface AlexaDmService {
     /** IDs (without the namespace) of the objects directly below `id` */
     childIds(id: string): string[];
     /** The voice history of a device, the newest entry first. incomplete: Amazon did not deliver the latest entries */
-    history(serialNumber: string): Promise<{ entries: DmHistoryEntry[]; incomplete: boolean }>;
+    history(serialNumber: string): Promise<{ entries: DeviceHistoryEntry[]; incomplete: boolean }>;
 }
 
 /** Material icons as `data:` URLs: the GUI draws them inline, so `currentColor` follows the theme */

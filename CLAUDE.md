@@ -43,7 +43,8 @@ The integration test aborts if a js-controller is already running on the machine
 | `src/lib/smarthomedevices.ts` | Smart-Home capability -> state definitions, color tables, `configureCapabilityObject()` |
 | `src/lib/help.ts` | answer of the `help` message — keep in sync with `processMessage()` |
 | `src/lib/statusTexts.ts` | translated status line for the config dialog (`getStatusInfoText` message) |
-| `src/lib/deviceManagement.ts` | device manager of admin (`@iobroker/dm-utils`): a card per Echo and per player (Echos and multiroom groups). Controls and actions only write the adapter's own states (ack=false); the adapter side is the `AlexaDmService` built in `onReady()` |
+| `src/lib/deviceManagement.ts` | device manager of admin (`@iobroker/dm-utils`): a card per Echo and per player (Echos and multiroom groups). Controls and actions only write the adapter's own states (ack=false); `onReady()` passes the adapter side as `AlexaDmService` |
+| `src/lib/deviceHistory.ts` | voice history per device for the device manager, with request sharing and limit |
 | `src/lib/speakText.ts` | parser for `<volume>;<text>` of `Commands.speak` / `Commands.announcement` |
 | `src/lib/dmTexts.ts` | translated texts of the device manager |
 | `src/lib/types.ts` | `AlexaDevice`, `AlexaRemoteInstance` and the shapes of the Amazon responses the code relies on |
@@ -81,6 +82,9 @@ proxy is needed, `proxyUrl` is set and shown in the admin (`getStatusInfo` / `ge
 cookie the adapter writes `cookie`, `csrf`, `macDms`, `cookieData` into its own `native` (→ restart).
 Registration data is persisted by alexa-remote2 in `formerDataStore<namespace>.json` in the **adapter root**.
 
+The settings dialog must not write `native` back as it was when the dialog was opened, this would overwrite a new login.
+Admin saves only the changed settings since json-config 10.1.19, this is why `globalDependencies` requires admin >= 8.3.15.
+
 ### Files in the adapter root
 
 `__dirname` is `build/`, but all runtime files stay in the adapter root (`ADAPTER_DIR = join(__dirname, '..')`):
@@ -91,7 +95,7 @@ them — existing installations would lose their login.
 ### Smart-Home devices
 
 Request counters (`shdCounters`) wrap `alexa.querySmarthomeDevices` / `executeSmarthomeDeviceAction`; more than 1000
-calls (or 500 via skills) per hour disable the adapter. Only devices with `#includeInIntervalQuery` are polled.
+calls (or 500 via skills) per hour disable the adapter. Only devices with `#includeInAllQuery` are polled.
 
 ### Timers
 
@@ -112,5 +116,5 @@ Always `this.setTimeout` / `this.setInterval` (adapter-core, auto-cleared on unl
 
 Changelog lives in `README.md` under the `### **WORK IN PROGRESS**` placeholder; `release-script` (config in
 `.releaseconfig.json`) moves it into `io-package.json` `common.news`. CI (`.github/workflows/test-and-release.yml`)
-uses the ioBroker testing actions: type check + lint + package tests, adapter tests on Node 22/24/26 ×
+uses the ioBroker testing actions: type check + lint + unit and package tests, adapter tests on Node 22/24/26 ×
 Linux/Windows/macOS with `build: true`, and npm deploy on version tags.

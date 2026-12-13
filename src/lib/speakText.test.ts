@@ -11,6 +11,9 @@ describe('parseSpeakText', () => {
         ['40;Hello\nWorld', 40, 'Hello\nWorld'],
         ['Hello\nWorld', undefined, 'Hello\nWorld'],
         ['40;', undefined, '40;'],
+        ['100;Hello', 100, 'Hello'],
+        ['1000;Hello', undefined, '1000;Hello'],
+        ['', undefined, ''],
     ];
     for (const [value, volume, text] of cases) {
         it(`splits ${JSON.stringify(value)}`, () => deepStrictEqual(parseSpeakText(value), { volume, text }));

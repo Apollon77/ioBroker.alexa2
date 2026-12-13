@@ -16,7 +16,8 @@ import {
     MUSIC_CONTROLS,
     PLAYER_CONTROLS,
 } from './lib/constants';
-import { AlexaDeviceManagement, type DmEchoDevice, type DmHistoryEntry } from './lib/deviceManagement';
+import { DeviceHistory } from './lib/deviceHistory';
+import { AlexaDeviceManagement, type DmEchoDevice } from './lib/deviceManagement';
 import { getHelpText, HELP_COMMANDS } from './lib/help';
 import * as shObjects from './lib/smarthomedevices';
 import { parseSpeakText } from './lib/speakText';
@@ -102,12 +103,6 @@ const ADAPTER_DIR = join(__dirname, '..');
 
 /** How long the settings wait for the result of the login before they show the status (ms) */
 const LOGIN_CHECK_TIMEOUT = 20000;
-/** The most entries of the voice history kept per device for the device manager */
-const DEVICE_HISTORY_SIZE = 50;
-/** The device manager asks Amazon for the voice history at most this often (ms) */
-const DEVICE_HISTORY_FETCH_INTERVAL = 30000;
-/** How long the details of the device manager wait for the voice history of Amazon (ms) */
-const DEVICE_HISTORY_FETCH_TIMEOUT = 10000;
 
 class Alexa2Adapter extends utils.Adapter {
     /** Assigned in main() before anything else uses it */
@@ -185,10 +180,10 @@ class Alexa2Adapter extends utils.Adapter {
 
     /** The cards of the devices in the device manager of admin */
     private deviceManagement: AlexaDeviceManagement | null = null;
-    /** serialNumber -> voice history for the device manager, the newest entry first */
-    private deviceHistory: Record<string, DmHistoryEntry[]> = {};
-    /** The running or last request of the voice history. Failed requests count for the interval, too */
-    private deviceHistoryRequest: { result: Promise<boolean>; settledAt?: number } | null = null;
+    private readonly deviceHistory = new DeviceHistory(
+        () => this.loadDeviceHistory(),
+        ms => this.delay(ms),
+    );
 
     public constructor(options: Partial<utils.AdapterOptions> = {}) {
         super({ ...options, name: 'alexa2' });
@@ -213,7 +208,7 @@ class Alexa2Adapter extends utils.Adapter {
                 Object.keys(this.adapterObjects).filter(
                     child => child.startsWith(`${id}.`) && !child.includes('.', id.length + 1),
                 ),
-            history: serialNumber => this.deviceManagerHistory(serialNumber),
+            history: serialNumber => this.deviceHistory.get(serialNumber),
         });
         this.initSentry(() => {
             // Intentionally kept as before: checkInstanceObject() is started first and calls main() when done,
@@ -3180,6 +3175,18 @@ class Alexa2Adapter extends utils.Adapter {
         );
     }
 
+    /** Switches repeat and keeps both repeat states equal: the player data of some providers (Spotify) lack it */
+    private setRepeat(device: AlexaDevice, repeat: boolean): void {
+        this.alexa.sendCommand(device, 'repeat', repeat, err => {
+            if (err) {
+                this.log.warn(`${device.serialNumber} Error setting repeat: ${err.message}`);
+                return;
+            }
+            void this.setState(`Echo-Devices.${device.serialNumber}.Player.controlRepeat`, repeat, true);
+            void this.setState(`Echo-Devices.${device.serialNumber}.Player.controlRepeatMode`, repeat ? 1 : 0, true);
+        });
+    }
+
     private scheduleHistoryUpdate(delay?: number): void {
         if (delay === undefined) {
             // NOTE: checks updateStateInterval and not updateHistoryInterval - kept as before
@@ -3273,7 +3280,7 @@ class Alexa2Adapter extends utils.Adapter {
             this.log.debug(`Ignore History entry because configured: ${JSON.stringify(o)}`);
             return;
         }
-        this.rememberHistory(o);
+        this.deviceHistory.add(o);
 
         void this.setState('History.name', o.name, true);
         void this.setState('History.serialNumber', o.deviceSerialNumber, true);
@@ -3366,80 +3373,15 @@ class Alexa2Adapter extends utils.Adapter {
         void this.setState('History.json', JSON.stringify(jsonHistory), true);
     }
 
-    /**
-     * Keeps an entry of the voice history for the device manager. The states "History.*" have the last entry of all
-     * devices only.
-     *
-     * @param o entry of getCustomerHistoryRecords() or of the event "ws-device-activity"
-     */
-    private rememberHistory(o: AmazonJson): void {
-        const serialNumber: unknown = o.deviceSerialNumber;
-        const ts: unknown = o.creationTimestamp;
-        if (typeof serialNumber !== 'string' || typeof ts !== 'number') {
-            return;
-        }
-        const summary: string = o.description?.summary || '';
-        if (!summary) {
-            return;
-        }
-        let answer: string = o.alexaResponse || '';
-        const best = o.domainAttributes?.nBestList?.[0];
-        if (!answer && best) {
-            answer = best.answerText || best.text || '';
-        }
-        const list = (this.deviceHistory[serialNumber] ||= []);
-        const known = list.find(entry => entry.ts === ts);
-        if (known) {
-            known.answer ||= answer;
-            return;
-        }
-        list.push({ ts, summary, answer });
-        list.sort((a, b) => b.ts - a.ts);
-        if (list.length > DEVICE_HISTORY_SIZE) {
-            list.length = DEVICE_HISTORY_SIZE;
-        }
-    }
-
-    /**
-     * The voice history of a device for the device manager: the last entries of the account from Amazon, together with
-     * those that arrived since the start. Parallel calls share one request.
-     *
-     * @param serialNumber serial number of the device
-     */
-    private async deviceManagerHistory(
-        serialNumber: string,
-    ): Promise<{ entries: DmHistoryEntry[]; incomplete: boolean }> {
-        if (!this.initDone) {
-            return { entries: this.deviceHistory[serialNumber] || [], incomplete: true };
-        }
-        const settledAt = this.deviceHistoryRequest?.settledAt;
-        if (
-            !this.deviceHistoryRequest ||
-            (settledAt !== undefined && Date.now() - settledAt > DEVICE_HISTORY_FETCH_INTERVAL)
-        ) {
-            const request: { result: Promise<boolean>; settledAt?: number } = { result: this.fetchDeviceHistory() };
-            this.deviceHistoryRequest = request;
-            void request.result.then(() => (request.settledAt = Date.now()));
-        }
-        let timeout: ioBroker.Timeout | undefined;
-        const timedOut = new Promise<boolean>(resolve => {
-            timeout = this.setTimeout(() => resolve(false), DEVICE_HISTORY_FETCH_TIMEOUT);
-        });
-        const incomplete = !(await Promise.race([this.deviceHistoryRequest.result, timedOut]));
-        this.clearTimeout(timeout);
-        return { entries: this.deviceHistory[serialNumber] || [], incomplete };
-    }
-
-    /** Resolves to false when Amazon did not deliver the voice history */
-    private fetchDeviceHistory(): Promise<boolean> {
-        return new Promise<boolean>(resolve => {
+    /** Resolves to null when Amazon did not deliver the voice history */
+    private loadDeviceHistory(): Promise<AmazonJson[] | null> {
+        return new Promise(resolve => {
             this.alexa.getCustomerHistoryRecords({ filter: true }, (err, res) => {
                 if (err || !Array.isArray(res)) {
                     this.log.debug(`Cannot read the voice history: ${err ? err.message : 'no data'}`);
-                    return resolve(false);
+                    return resolve(null);
                 }
-                (res as AmazonJson[]).forEach(record => this.rememberHistory(record));
-                resolve(true);
+                resolve(res as AmazonJson[]);
             });
         });
     }
@@ -3951,11 +3893,13 @@ class Alexa2Adapter extends utils.Adapter {
                                                     `${devId}.Player.${c}`,
                                                     { common: obj.common },
                                                     obj.val,
-                                                    this.alexa.sendCommand.bind(
-                                                        this.alexa,
-                                                        device,
-                                                        obj.command as string,
-                                                    ),
+                                                    c === 'controlRepeat'
+                                                        ? (value: boolean) => this.setRepeat(device, value)
+                                                        : this.alexa.sendCommand.bind(
+                                                              this.alexa,
+                                                              device,
+                                                              obj.command as string,
+                                                          ),
                                                 );
                                             }
                                             // The type-detector expects a number for the repeat mode, Amazon has on and off only
@@ -3967,12 +3911,12 @@ class Alexa2Adapter extends utils.Adapter {
                                                         role: 'media.mode.repeat',
                                                         min: 0,
                                                         max: 2,
-                                                        states: { 0: 'off', 1: 'all', 2: 'one' },
+                                                        states: { 0: 'off', 1: 'all' },
                                                         def: 0,
                                                     },
                                                 },
                                                 undefined,
-                                                (value: number) => this.alexa.sendCommand(device, 'repeat', value > 0),
+                                                (value: number) => this.setRepeat(device, value > 0),
                                             );
                                             this.setOrUpdateObject(`${devId}.Music-Provider`, { type: 'channel' });
                                             // musicProviders is an array, iterated with for...in as before
@@ -6832,7 +6776,13 @@ class Alexa2Adapter extends utils.Adapter {
                     }
                     if (playerData.controlRepeat !== null) {
                         void this.setState(`${devId}.Player.controlRepeat`, playerData.controlRepeat, true);
-                        void this.setState(`${devId}.Player.controlRepeatMode`, playerData.controlRepeat ? 1 : 0, true);
+                        if (this.adapterObjects[`${devId}.Player.controlRepeatMode`]) {
+                            void this.setState(
+                                `${devId}.Player.controlRepeatMode`,
+                                playerData.controlRepeat ? 1 : 0,
+                                true,
+                            );
+                        }
                     }
 
                     //let muted = res.playerInfo.volume.muted;

@@ -1,5 +1,5 @@
 // Texts for the status line in the instance settings (admin/jsonConfig.json -> textSendTo "getStatusInfoText").
-// Taken over unchanged from the former admin/words.js (keys ProxyInfo / StatusInfo). %s is replaced by the backend.
+// %s is replaced by the backend.
 
 /** Shown while the login proxy is active, %s = proxy URL */
 const PROXY_INFO: Record<string, string> = {
