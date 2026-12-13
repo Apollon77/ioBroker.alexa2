@@ -1318,6 +1318,14 @@ class Alexa2Adapter extends utils.Adapter {
         });
     }
 
+    /**
+     * Amazon reports a negative volume for some devices (e.g. TVs). The state is then set to `null` (unknown), because
+     * the speak commands restore the volume of this state.
+     */
+    private updatePlayerVolume(serialNumber: string, volume: number): void {
+        void this.setState(`Echo-Devices.${serialNumber}.Player.volume`, volume < 0 ? null : volume, true);
+    }
+
     private updateDoNotDisturb(serialNumber: string, enabled: boolean): void {
         const stateId = `Echo-Devices.${serialNumber}.Commands.doNotDisturb`;
         if (this.adapterObjects[stateId]) {
@@ -6628,7 +6636,7 @@ class Alexa2Adapter extends utils.Adapter {
                             volume = null;
                         }
                         if (volume !== null) {
-                            void this.setState(`${devId}.Player.volume`, volume, true);
+                            this.updatePlayerVolume(device.serialNumber, volume);
                         }
                         this.log.debug(
                             `Initialize Volume for Device ${device.serialNumber}: volume=${volume} (muted=${muted})`,
@@ -6851,7 +6859,7 @@ class Alexa2Adapter extends utils.Adapter {
                             playerData.volume = null;
                         }
                         if (playerData.volume !== null) {
-                            void this.setState(`${devId}.Player.volume`, playerData.volume, true);
+                            this.updatePlayerVolume(device.serialNumber, playerData.volume);
                         }
                     }
 
@@ -7753,7 +7761,7 @@ class Alexa2Adapter extends utils.Adapter {
                 muted = true;
             }
             if (!muted) {
-                void this.setState(`${devId}.Player.volume`, data.volume, true);
+                this.updatePlayerVolume(device.serialNumber, data.volume);
             }
             void this.setState(`${devId}.Player.muted`, muted, true);
 
