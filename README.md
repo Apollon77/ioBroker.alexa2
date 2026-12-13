@@ -521,6 +521,7 @@ If your region is not present, and you find out the value, do not hesitate to en
 * (@GermanBluefox) Added the message `help`: a description of all messages and the most important states for AI agents and script authors
 * (@GermanBluefox, @Apollon77) Added the states `controlStop`, `controlRepeatMode`, `playerName`, `playerType` and `reachable` to the channel `Player`, so that adapters using the type-detector get a complete media player
 * (@GermanBluefox) Added the device manager: every Echo shows its status, "do not disturb", announcements, voice commands, alarms and its voice history; every Echo and multiroom group has a player card with cover, title, play/pause, previous/next, volume, shuffle and repeat. The devices are also shown in the tab "Devices" of the instance settings
+* (@Apollon77) `Player.mediaLengthStr` contains the length of the title and not the remaining time. The remaining time is in `Player.mediaRemainingStr`
 * (@Apollon77) Fixed `Commands.speak` and `Commands.announcement` with a volume: the volume now also works for texts with line breaks and for all members of a multiroom group
 
 ### 3.29.0 (2026-12-13)

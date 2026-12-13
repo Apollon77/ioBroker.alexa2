@@ -100,6 +100,8 @@ const USE_CRASH_CHECK = true;
 /** Adapter root directory. __dirname is build/ now, but all files are still stored next to package.json */
 const ADAPTER_DIR = join(__dirname, '..');
 
+/** How long the settings wait for the result of the login before they show the status (ms) */
+const LOGIN_CHECK_TIMEOUT = 20000;
 /** The most entries of the voice history kept per device for the device manager */
 const DEVICE_HISTORY_SIZE = 50;
 /** The device manager asks Amazon for the voice history at most this often (ms) */
@@ -116,6 +118,9 @@ class Alexa2Adapter extends utils.Adapter {
     private unknownDeviceWarnings: Record<string, boolean> = {};
 
     private proxyUrl: string | null = null;
+    private resolveLoginChecked!: () => void;
+    /** Resolved when alexa-remote2 answered the login: proxyUrl is set then if a login is needed */
+    private readonly loginChecked = new Promise<void>(resolve => (this.resolveLoginChecked = resolve));
 
     private resetCrashCheckerTimeout: ioBroker.Timeout | null | undefined = null;
     private updateStateTimer: ioBroker.Timeout | null | undefined = null;
@@ -182,19 +187,14 @@ class Alexa2Adapter extends utils.Adapter {
     private deviceManagement: AlexaDeviceManagement | null = null;
     /** serialNumber -> voice history for the device manager, the newest entry first */
     private deviceHistory: Record<string, DmHistoryEntry[]> = {};
-    /** When Amazon delivered the voice history for the device manager the last time */
-    private deviceHistoryFetchedAt = 0;
-    private deviceHistoryRequest: Promise<boolean> | null = null;
+    /** The running or last request of the voice history. Failed requests count for the interval, too */
+    private deviceHistoryRequest: { result: Promise<boolean>; settledAt?: number } | null = null;
 
     public constructor(options: Partial<utils.AdapterOptions> = {}) {
         super({ ...options, name: 'alexa2' });
 
-        process.on('uncaughtException', () => {
-            this.isCrashStop = true;
-        });
-        process.on('unhandledRejection', () => {
-            this.isCrashStop = true;
-        });
+        process.on('uncaughtException', this.onCrash);
+        process.on('unhandledRejection', this.onCrash);
 
         this.on('unload', callback => this.onUnload(callback));
         this.on('stateChange', (id, state) => this.onStateChange(id, state));
@@ -228,6 +228,10 @@ class Alexa2Adapter extends utils.Adapter {
     private findDevice(serialOrName: string | AlexaDevice): AlexaDevice | null {
         return this.alexa.find(serialOrName) as AlexaDevice | null;
     }
+
+    private readonly onCrash = (): void => {
+        this.isCrashStop = true;
+    };
 
     private onUnload(callback: () => void): void {
         this.stopped = true;
@@ -274,6 +278,8 @@ class Alexa2Adapter extends utils.Adapter {
         if (this.alexa) {
             this.alexa.stop();
         }
+        process.off('uncaughtException', this.onCrash);
+        process.off('unhandledRejection', this.onCrash);
         callback && callback();
     }
 
@@ -686,20 +692,8 @@ class Alexa2Adapter extends utils.Adapter {
                 }
                 break;
             case 'getStatusInfoText':
-                // Status line of the JsonConfig instance settings (textSendTo)
                 if (msg.callback) {
-                    const cookieData = this.config.cookieData;
-                    const cookieTimestamp =
-                        cookieData && typeof cookieData === 'object' && cookieData.tokenDate
-                            ? this.formatDate(cookieData.tokenDate)
-                            : 0;
-                    const lang = (msg.message as { lang?: string } | undefined)?.lang;
-                    this.sendTo(
-                        msg.from,
-                        msg.command,
-                        getStatusInfoText(this.proxyUrl, cookieTimestamp, lang, this.name),
-                        msg.callback,
-                    );
+                    void this.sendStatusInfoText(msg);
                 }
                 break;
             case 'getStatusInfo':
@@ -709,6 +703,26 @@ class Alexa2Adapter extends utils.Adapter {
                 this.sendSequenceCommand(msg);
                 break;
         }
+    }
+
+    /**
+     * Answers the status line of the instance settings. The JsonConfig control `textSendTo` asks only once, so the
+     * answer waits until it is known if the login proxy is needed.
+     */
+    private async sendStatusInfoText(msg: ioBroker.Message): Promise<void> {
+        await Promise.race([this.loginChecked, this.delay(LOGIN_CHECK_TIMEOUT)]);
+        const cookieData = this.config.cookieData;
+        const cookieTimestamp =
+            cookieData && typeof cookieData === 'object' && cookieData.tokenDate
+                ? this.formatDate(cookieData.tokenDate)
+                : 0;
+        const lang = (msg.message as { lang?: string } | undefined)?.lang;
+        this.sendTo(
+            msg.from,
+            msg.command,
+            getStatusInfoText(this.proxyUrl, cookieTimestamp, lang, this.name),
+            msg.callback,
+        );
     }
 
     private getStatusInfo(msg: ioBroker.Message): void {
@@ -1455,7 +1469,7 @@ class Alexa2Adapter extends utils.Adapter {
             void this.setState(`${devId}.Player.mediaProgress`, mediaProgressNew, true);
             void this.setState(`${devId}.Player.mediaProgressStr`, this.sec2HMS(mediaProgressNew), true);
             void this.setState(`${devId}.Player.mediaRemaining`, mediaRemaining, true);
-            void this.setState(`${devId}.Player.mediaLengthStr`, this.sec2HMS(mediaRemaining), true);
+            void this.setState(`${devId}.Player.mediaRemainingStr`, this.sec2HMS(mediaRemaining), true);
 
             this.lastPlayerState[serialNumber].timeout = this.setTimeout(() => {
                 this.lastPlayerState[serialNumber].timeout = null;
@@ -3395,16 +3409,24 @@ class Alexa2Adapter extends utils.Adapter {
     private async deviceManagerHistory(
         serialNumber: string,
     ): Promise<{ entries: DmHistoryEntry[]; incomplete: boolean }> {
-        let incomplete = !this.initDone;
-        if (this.initDone && Date.now() - this.deviceHistoryFetchedAt > DEVICE_HISTORY_FETCH_INTERVAL) {
-            this.deviceHistoryRequest ??= this.fetchDeviceHistory().finally(() => (this.deviceHistoryRequest = null));
-            let timeout: ioBroker.Timeout | undefined;
-            const timedOut = new Promise<boolean>(resolve => {
-                timeout = this.setTimeout(() => resolve(false), DEVICE_HISTORY_FETCH_TIMEOUT);
-            });
-            incomplete = !(await Promise.race([this.deviceHistoryRequest, timedOut]));
-            this.clearTimeout(timeout);
+        if (!this.initDone) {
+            return { entries: this.deviceHistory[serialNumber] || [], incomplete: true };
         }
+        const settledAt = this.deviceHistoryRequest?.settledAt;
+        if (
+            !this.deviceHistoryRequest ||
+            (settledAt !== undefined && Date.now() - settledAt > DEVICE_HISTORY_FETCH_INTERVAL)
+        ) {
+            const request: { result: Promise<boolean>; settledAt?: number } = { result: this.fetchDeviceHistory() };
+            this.deviceHistoryRequest = request;
+            void request.result.then(() => (request.settledAt = Date.now()));
+        }
+        let timeout: ioBroker.Timeout | undefined;
+        const timedOut = new Promise<boolean>(resolve => {
+            timeout = this.setTimeout(() => resolve(false), DEVICE_HISTORY_FETCH_TIMEOUT);
+        });
+        const incomplete = !(await Promise.race([this.deviceHistoryRequest.result, timedOut]));
+        this.clearTimeout(timeout);
         return { entries: this.deviceHistory[serialNumber] || [], incomplete };
     }
 
@@ -3416,7 +3438,6 @@ class Alexa2Adapter extends utils.Adapter {
                     this.log.debug(`Cannot read the voice history: ${err ? err.message : 'no data'}`);
                     return resolve(false);
                 }
-                this.deviceHistoryFetchedAt = Date.now();
                 (res as AmazonJson[]).forEach(record => this.rememberHistory(record));
                 resolve(true);
             });
@@ -5024,6 +5045,12 @@ class Alexa2Adapter extends utils.Adapter {
             { common: { role: 'indicator.reachable', type: 'boolean' } },
             device.online,
         );
+        if (this.adapterObjects[`${devId}.Player.reachable`]) {
+            void this.setState(`${devId}.Player.reachable`, !!device.online, true);
+        }
+        if (this.adapterObjects[`${devId}.Player.playerName`]) {
+            void this.setState(`${devId}.Player.playerName`, device._name, true);
+        }
         //setOrUpdateObject(devId + '.delete', {common: {name: 'Delete (Log out of this device)', role: 'button'}}, false); TODO
 
         this.setOrUpdateObject(`${devId}.Info`, { type: 'channel' });
@@ -6913,9 +6940,7 @@ class Alexa2Adapter extends utils.Adapter {
                     );
                     void this.setState(`${devId}.Player.mediaProgressPercent`, playerData.mediaProgressPercent, true);
                     void this.setState(`${devId}.Player.mediaRemaining`, mediaRemaining, true);
-                    // NOTE: overwrites mediaLengthStr with the remaining time - probably meant "mediaRemainingStr"
-                    // (that state does not exist). Kept as before.
-                    void this.setState(`${devId}.Player.mediaLengthStr`, this.sec2HMS(mediaRemaining), true);
+                    void this.setState(`${devId}.Player.mediaRemainingStr`, this.sec2HMS(mediaRemaining), true);
 
                     // Check Progress
                     if (resPlayer.playerInfo.state === 'PLAYING') {
@@ -8033,6 +8058,7 @@ class Alexa2Adapter extends utils.Adapter {
                 } else {
                     lines = err.message.split('\n');
                 }
+                this.resolveLoginChecked();
                 lines.forEach(line => this.log.error(`Error: ${line}`));
 
                 void this.setState('info.connection', false, true);
@@ -8042,6 +8068,8 @@ class Alexa2Adapter extends utils.Adapter {
                 }
                 return;
             }
+
+            this.resolveLoginChecked();
 
             if (this.alexa.cookie !== this.config.cookie) {
                 return;
