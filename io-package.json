@@ -143,13 +143,19 @@
     ],
     "mode": "daemon",
     "icon": "alexa.png",
-    "materialize": true,
+    "adminUI": {
+      "config": "json"
+    },
     "extIcon": "https://raw.githubusercontent.com/Apollon77/ioBroker.alexa2/master/admin/alexa.png",
     "readme": "https://github.com/Apollon77/ioBroker.alexa2/blob/master/README.md",
     "loglevel": "info",
     "type": "iot-systems",
     "enabled": true,
-    "messagebox": true,
+    "supportedMessages": {
+      "custom": true,
+      "deviceManager": true,
+      "help": true
+    },
     "licenseInformation": {
       "license": "MIT",
       "type": "free"
@@ -158,9 +164,15 @@
     "dataSource": "push",
     "tier": 2,
     "compact": true,
+    "nogit": true,
     "dependencies": [
       {
-        "js-controller": ">=4.0.24"
+        "js-controller": ">=6.0.11"
+      }
+    ],
+    "globalDependencies": [
+      {
+        "admin": ">=8.3.15"
       }
     ],
     "plugins": {
@@ -438,6 +450,20 @@
         "type": "string",
         "read": true,
         "write": false,
+        "def": ""
+      },
+      "native": {}
+    },
+    {
+      "_id": "info.deviceManager",
+      "type": "state",
+      "common": {
+        "role": "json",
+        "name": "Device manager communication",
+        "type": "string",
+        "read": true,
+        "write": false,
+        "expert": true,
         "def": ""
       },
       "native": {}

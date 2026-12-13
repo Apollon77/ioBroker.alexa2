@@ -31,6 +31,30 @@ tests.integration(path.join(__dirname, '..'), {
                         .catch(reject);
                 });
             });
+
+            it('getStatusInfoText should contain the login link, help should answer', function () {
+                this.timeout(40000);
+                return new Promise((resolve, reject) => {
+                    const harness = getHarness();
+                    harness
+                        .startAdapterAndWait()
+                        .then(() => {
+                            harness.sendTo('alexa2.0', 'getStatusInfoText', { lang: 'en' }, status => {
+                                harness.sendTo('alexa2.0', 'help', {}, resp => {
+                                    try {
+                                        assert.match(status.text, /href="http:/);
+                                        assert.ok(resp.help.includes('alexa2.0.Echo-Devices'), 'namespace missing');
+                                        assert.ok(resp.commands.some(c => c.command === 'sendSequenceCommand'));
+                                        resolve();
+                                    } catch (e) {
+                                        reject(e);
+                                    }
+                                });
+                            });
+                        })
+                        .catch(reject);
+                });
+            });
         });
     },
 });

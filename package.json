@@ -24,36 +24,55 @@
     "iot"
   ],
   "engines": {
-    "node": ">=16.0.0"
+    "node": ">=22.19.0"
   },
   "repository": {
     "type": "git",
     "url": "https://github.com/Apollon77/ioBroker.alexa2"
   },
   "dependencies": {
-    "alexa-remote2": "^8.2.1",
-    "https": "^1.0.0",
-    "nearest-color": "^0.4.4",
     "@iobroker/adapter-core": "^3.4.3",
+    "@iobroker/dm-utils": "^3.2.2",
+    "alexa-remote2": "^8.2.1",
+    "nearest-color": "^0.4.4",
     "rrule": "^2.8.1"
   },
   "devDependencies": {
     "@alcalzone/release-script": "^5.2.1",
     "@alcalzone/release-script-plugin-iobroker": "^5.2.0",
     "@alcalzone/release-script-plugin-license": "^5.2.2",
-    "@iobroker/dev-server": "^0.8.0",
     "@iobroker/adapter-dev": "^1.5.0",
+    "@iobroker/dev-server": "^0.8.0",
+    "@iobroker/eslint-config": "^2.3.4",
     "@iobroker/testing": "^6.2.2",
-    "eslint": "^8.57.1"
+    "@iobroker/types": "^7.2.3",
+    "@tsconfig/node22": "^22.0.6",
+    "@types/mocha": "^10.0.10",
+    "@types/node": "^22.20.4",
+    "rimraf": "^6.1.3",
+    "ts-node": "^10.9.2",
+    "typescript": "~6.0.3"
   },
-  "main": "main.js",
+  "main": "build/main.js",
+  "files": [
+    "build/",
+    "admin/",
+    "io-package.json",
+    "LICENSE"
+  ],
   "scripts": {
+    "prebuild": "rimraf build",
+    "build": "build-adapter ts",
+    "watch": "build-adapter ts --watch",
+    "check": "tsc --noEmit",
+    "lint": "eslint -c eslint.config.mjs .",
+    "test:ts": "mocha --config test/mocharc.custom.json \"src/**/*.test.ts\"",
     "test:package": "mocha test/packageFiles --exit",
     "test:integration": "mocha test/integrationAdapter --exit",
-    "test": "npm run test:package",
-    "release": "release-script",
+    "test": "npm run test:ts && npm run test:package",
     "translate": "translate-adapter",
-    "dev-server": "dev-server"
+    "dev-server": "dev-server",
+    "release": "release-script"
   },
   "bugs": {
     "url": "https://github.com/Apollon77/ioBroker.alexa2/issues"

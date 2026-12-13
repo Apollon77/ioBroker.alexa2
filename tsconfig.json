@@ -1,0 +1,26 @@
+// Root tsconfig to set the settings and power editor support for all TS files
+{
+    // To update the compilation target, install a different version of @tsconfig/node... and reference it here
+    "extends": "@tsconfig/node22/tsconfig.json",
+    "compilerOptions": {
+        // do not compile anything; this file is just to configure type checking
+        // the compilation is configured in tsconfig.build.json
+        "noEmit": true,
+        "allowJs": false,
+
+        "noEmitOnError": true,
+        "outDir": "./build/",
+        "rootDir": "./src/",
+        "removeComments": false,
+        "resolveJsonModule": true,
+
+        // catch variables are `any`, the code reads err.message directly
+        "useUnknownInCatchVariables": false,
+
+        "sourceMap": true,
+        "inlineSourceMap": false,
+        "types": ["@iobroker/types", "node", "mocha"]
+    },
+    "include": ["src/**/*.ts"],
+    "exclude": ["build/**", "node_modules/**"]
+}
