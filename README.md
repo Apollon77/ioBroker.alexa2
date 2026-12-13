@@ -524,6 +524,7 @@ If your region is not present, and you find out the value, do not hesitate to en
 * (@GermanBluefox, @Apollon77) Added the states `controlStop`, `controlRepeatMode`, `playerName`, `playerType` and `reachable` to the channel `Player`, so that adapters using the type-detector get a complete media player
 * (@GermanBluefox) Added the device manager: every Echo shows its status, "do not disturb", announcements, voice commands, alarms and its voice history; every Echo and multiroom group with a player has a player card with cover, title, play/pause, previous/next, volume, shuffle and repeat. The devices are also shown in the tab "Devices" of the instance settings
 * (@Apollon77) `Player.volume` is set to `null` (unknown) and not to -1 anymore when Amazon reports a negative volume, e.g. for some TVs
+* (@Apollon77) Added the device types Amazon Ember Mini-LED TV and Samsung TV 2020-Q (Q90)
 * (@Apollon77) `Player.mediaLengthStr` contains the length of the title and not the remaining time. The remaining time is in `Player.mediaRemainingStr`
 * (@Apollon77) Fixed `Commands.speak` and `Commands.announcement` with a volume: the volume now also works for texts with line breaks and for all members of a multiroom group
 
