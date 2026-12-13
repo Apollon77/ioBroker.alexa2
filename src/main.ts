@@ -70,7 +70,6 @@ import type {
     SequenceCommandEntry,
     SequenceCommandMessage,
     SequenceCommandValue,
-    ShAlexaRemoteApi,
     ShApplianceEntityInfo,
     ShBehaviourEntity,
     ShControlParameters,
@@ -87,6 +86,7 @@ import type {
     WsContentFocusChangePayload,
     WsDeviceActivityPayload,
     WsDeviceConnectionChangePayload,
+    WsDndStateChangePayload,
     WsEqualizerStateChangePayload,
     WsMediaChangePayload,
     WsMediaQueueChangePayload,
@@ -1318,34 +1318,33 @@ class Alexa2Adapter extends utils.Adapter {
         });
     }
 
-    private updateDeviceConfigurationStates(callback?: () => void): void {
-        if (this.stopped) {
-            return;
+    private updateDoNotDisturb(serialNumber: string, enabled: boolean): void {
+        const stateId = `Echo-Devices.${serialNumber}.Commands.doNotDisturb`;
+        if (this.adapterObjects[stateId]) {
+            void this.setState(stateId, enabled, true);
         }
+    }
+
+    private loadDoNotDisturbStates(callback?: () => void): void {
         this.alexa.getDoNotDisturb((err, res) => {
             if (this.stopped) {
                 return;
             }
             const dndData = res as DoNotDisturbResponse | undefined;
-
-            if (
-                !err &&
-                dndData &&
-                dndData.doNotDisturbDeviceStatusList &&
-                Array.isArray(dndData.doNotDisturbDeviceStatusList)
-            ) {
+            if (!err && Array.isArray(dndData?.doNotDisturbDeviceStatusList)) {
                 dndData.doNotDisturbDeviceStatusList.forEach(status => {
-                    const device = this.findDevice(status.deviceSerialNumber);
-                    if (device && device.deviceTypeDetails && device.deviceTypeDetails.commandSupport) {
-                        void this.setState(
-                            `Echo-Devices.${device.serialNumber}.Commands.doNotDisturb`,
-                            status.enabled,
-                            true,
-                        );
-                    }
+                    this.updateDoNotDisturb(status.deviceSerialNumber, status.enabled);
                 });
             }
+            callback?.();
+        });
+    }
 
+    private updateDeviceConfigurationStates(callback?: () => void): void {
+        if (this.stopped) {
+            return;
+        }
+        this.loadDoNotDisturbStates(() => {
             this.alexa.getDevicePreferences((err, res) => {
                 if (this.stopped) {
                     return;
@@ -1405,14 +1404,6 @@ class Alexa2Adapter extends utils.Adapter {
                 this.updatePlayerStatus(callback);
             });
         });
-    }
-
-    /**
-     * alexa-remote2 smart home methods typed as they are really implemented and used here.
-     * The typings of alexa-remote2 declare the callbacks/entityType as mandatory and parameters as string[].
-     */
-    private get shAlexa(): ShAlexaRemoteApi {
-        return this.alexa as unknown as ShAlexaRemoteApi;
     }
 
     /**
@@ -2267,7 +2258,7 @@ class Alexa2Adapter extends utils.Adapter {
                                     { common: { role: 'indicator', write: true } },
                                     shDevice.isEnabled,
                                     (val: boolean) => {
-                                        this.shAlexa.setEnablementForSmarthomeDevice(n, val);
+                                        this.alexa.setEnablementForSmarthomeDevice(n, val);
                                     },
                                 );
                                 const deleteEntityId: string = shDevice.entityId;
@@ -2276,7 +2267,7 @@ class Alexa2Adapter extends utils.Adapter {
                                     { common: { type: 'boolean', read: false, write: true, role: 'button' } },
                                     false,
                                     () => {
-                                        this.shAlexa.deleteSmarthomeDevice(n);
+                                        this.alexa.deleteSmarthomeDevice(n);
                                         this.delObject(`Smart-Home-Devices.${deleteEntityId}`, { recursive: true });
                                     },
                                 );
@@ -2504,7 +2495,7 @@ class Alexa2Adapter extends utils.Adapter {
                                                                 return;
                                                             }
 
-                                                            this.shAlexa.executeSmarthomeDeviceAction(
+                                                            this.alexa.executeSmarthomeDeviceAction(
                                                                 entityId,
                                                                 parameters,
                                                                 (err, body) => {
@@ -2765,7 +2756,7 @@ class Alexa2Adapter extends utils.Adapter {
                                                         return;
                                                     }
 
-                                                    this.shAlexa.executeSmarthomeDeviceAction(
+                                                    this.alexa.executeSmarthomeDeviceAction(
                                                         entityId,
                                                         parameters,
                                                         (err, body) => {
@@ -3002,7 +2993,7 @@ class Alexa2Adapter extends utils.Adapter {
                                 { common: { type: 'boolean', read: false, write: true, role: 'button' } },
                                 false,
                                 () => {
-                                    this.shAlexa.deleteSmarthomeGroup(groupEntityId);
+                                    this.alexa.deleteSmarthomeGroup(groupEntityId);
                                     this.delObject(`Smart-Home-Devices.${groupIdShort}`, { recursive: true });
                                 },
                             );
@@ -3060,7 +3051,7 @@ class Alexa2Adapter extends utils.Adapter {
                                             return;
                                         }
 
-                                        this.shAlexa.executeSmarthomeDeviceAction(
+                                        this.alexa.executeSmarthomeDeviceAction(
                                             groupIdShort,
                                             parameters,
                                             'GROUP',
@@ -3378,7 +3369,7 @@ class Alexa2Adapter extends utils.Adapter {
                     this.log.debug(`Cannot read the voice history: ${err ? err.message : 'no data'}`);
                     return resolve(null);
                 }
-                resolve(res as AmazonJson[]);
+                resolve(res);
             });
         });
     }
@@ -6989,6 +6980,8 @@ class Alexa2Adapter extends utils.Adapter {
                         .replace(/\./g, '_');
                     delete list.listIds;
                     delete list.itemId;
+                    // Not written as state: changes of single items do not update it
+                    delete list.totalActiveItemsCount;
 
                     this.listMap[list.listId as string] = list.id;
                     // create channel
@@ -7556,7 +7549,6 @@ class Alexa2Adapter extends utils.Adapter {
 
         let connectAfterDisconnect = false;
 
-        // alexa-remote2 declares some members the adapter uses not in its typings (see AlexaRemoteInstance)
         this.alexa = new AlexaRemote() as AlexaRemoteInstance;
 
         // Count the Smart Home device calls (see checkerInterval below)
@@ -7592,6 +7584,7 @@ class Alexa2Adapter extends utils.Adapter {
             if (this.initDone && connectAfterDisconnect) {
                 this.scheduleHistoryUpdate(2000);
                 this.scheduleStatesUpdate(2000);
+                this.loadDoNotDisturbStates();
             }
             connectAfterDisconnect = false;
             this.pushConnected = true;
@@ -7765,6 +7758,15 @@ class Alexa2Adapter extends utils.Adapter {
             void this.setState(`${devId}.Player.muted`, muted, true);
 
             //schedulePlayerUpdate(device.serialNumber, 15000, true);
+        });
+
+        this.alexa.on('ws-dnd-state-change', (data: WsDndStateChangePayload) => {
+            this.log.debug(
+                `Alexa-Push-Connection Do not Disturb change for ${data.deviceSerialNumber} -> ${data.enabled}`,
+            );
+            if (data.deviceSerialNumber) {
+                this.updateDoNotDisturb(data.deviceSerialNumber, data.enabled);
+            }
         });
 
         this.alexa.on('ws-content-focus-change', (data: WsContentFocusChangePayload) => {
@@ -7968,8 +7970,8 @@ class Alexa2Adapter extends utils.Adapter {
         });
 
         this.alexa.on('cookie', (cookie: string | undefined, _csrf: string | undefined, macDms: MacDms | undefined) => {
-            void this.setState('info.cookie', this.alexa.cookie!, true);
-            void this.setState('info.csrf', this.alexa.csrf!, true);
+            void this.setState('info.cookie', this.alexa.cookie, true);
+            void this.setState('info.csrf', this.alexa.csrf, true);
 
             if (cookie !== this.config.cookie) {
                 this.log.info('Update cookie in adapter configuration ... restarting ...');
@@ -8025,7 +8027,7 @@ class Alexa2Adapter extends utils.Adapter {
             this.alexa.getMusicProviders((err, providers) => {
                 this.musicProviders = [];
                 if (!err && providers) {
-                    this.musicProviders = providers as AmazonJson[];
+                    this.musicProviders = providers;
                 }
 
                 this.initRoutines(() => {
