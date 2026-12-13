@@ -57,8 +57,8 @@ The integration test aborts if a js-controller is already running on the machine
 
 ### Startup
 
-`onReady()` → `initSentry()` → `checkInstanceObject(main)` and, in parallel, `loadExistingAccessories()` (reads all
-own objects into `existingStates`; whatever is still left there after the initial sync is deleted). `main()` builds the
+`onReady()` → `initSentry()` → `loadExistingAccessories()` (reads all own objects into `existingStates`; whatever is
+still left there after the initial sync is deleted) → `checkInstanceObject()` → `main()`. `main()` builds the
 `alexa-remote2` options, registers all `ws-*` push event handlers and calls `alexa.init()`. After a successful init a
 long callback chain fetches music providers, routines, lists, volumes, sounds, skills and then creates all states:
 `createStates()` → `createSmarthomeStates()` → `queryAllSmartHomeDevices()` → `initCommUsers()` → subscribe →

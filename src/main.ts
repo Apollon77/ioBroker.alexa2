@@ -211,11 +211,8 @@ class Alexa2Adapter extends utils.Adapter {
             history: serialNumber => this.deviceHistory.get(serialNumber),
         });
         this.initSentry(() => {
-            // Intentionally kept as before: checkInstanceObject() is started first and calls main() when done,
-            // loadExistingAccessories() runs in parallel to it (the original code passed the *result* of
-            // checkInstanceObject(main) - undefined - as callback to loadExistingAccessories()).
-            this.checkInstanceObject(() => this.main());
-            this.loadExistingAccessories();
+            // main() deletes what is left in existingStates, so the list must be loaded before it starts
+            this.loadExistingAccessories(() => this.checkInstanceObject(() => !this.stopped && this.main()));
         });
     }
 
@@ -7336,7 +7333,7 @@ class Alexa2Adapter extends utils.Adapter {
         });
     }
 
-    private loadExistingAccessories(callback?: () => void): void {
+    private loadExistingAccessories(callback: () => void): void {
         void this.getAdapterObjects(res => {
             const objectKeys = Object.keys(res);
             for (let i = 0; i < objectKeys.length; i++) {
@@ -7351,9 +7348,7 @@ class Alexa2Adapter extends utils.Adapter {
             // devId + '.Notifications' = channel, statesOf ??
             // devId + '.Routines' = channel, statesOf
 
-            if (callback) {
-                callback();
-            }
+            callback();
         });
     }
 
