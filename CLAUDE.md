@@ -109,8 +109,9 @@ Always `this.setTimeout` / `this.setInterval` (adapter-core, auto-cleared on unl
   separate commits.
 - Amazon responses are undocumented: types in `src/lib/types.ts` only cover the fields the code reads,
   deeper/dynamic parts are `AmazonJson`.
-- alexa-remote2's own typings are incomplete — missing members are added in `AlexaRemoteInstance` and via
-  `declare module 'alexa-remote2' { export default interface AlexaRemote {...} }` in `src/lib/types.ts`.
+- Call signatures that are looser than the typings of alexa-remote2 are added in `AlexaRemoteInstance` /
+  `AlexaRemoteCalls` in `src/lib/types.ts`. `declare module 'alexa-remote2'` does not work, the CommonJS typings use
+  `export =`.
 
 ## Release flow
 
