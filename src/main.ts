@@ -16,6 +16,7 @@ import {
     MUSIC_CONTROLS,
     PLAYER_CONTROLS,
 } from './lib/constants';
+import { getHelpText, HELP_COMMANDS } from './lib/help';
 import * as shObjects from './lib/smarthomedevices';
 import { getStatusInfoText } from './lib/statusTexts';
 import type {
@@ -640,6 +641,16 @@ class Alexa2Adapter extends utils.Adapter {
     private processMessage(msg: ioBroker.Message): void {
         this.log.debug(`Message: ${JSON.stringify(msg)}`);
         switch (msg.command) {
+            case 'help':
+                if (msg.callback) {
+                    this.sendTo(
+                        msg.from,
+                        msg.command,
+                        { help: getHelpText(this.namespace), commands: HELP_COMMANDS },
+                        msg.callback,
+                    );
+                }
+                break;
             case 'getStatusInfoText':
                 // Status line of the JsonConfig instance settings (textSendTo)
                 if (msg.callback) {

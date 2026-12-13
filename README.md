@@ -432,6 +432,9 @@ A structure like the following is possible:
 
 ```
 
+## Messages for scripts and AI agents
+`sendTo('alexa2.0', 'help', {})` answers `{ help, commands }`: a description of the messages and of the most important command states for AI agents (e.g. pi-agent) and script authors, and the list of the messages with `write` (`true` if the message has an effect on a device).
+
 ## Troubleshooting
 
 ### Problem with Cookie determination with SMS based 2FA flow
@@ -510,6 +513,7 @@ If your region is not present, and you find out the value, do not hesitate to en
 * (@GermanBluefox) Breaking change: Node.js >= 22.19.0, js-controller >= 6.0.11 and admin >= 7.0.0 are required now
 * (@GermanBluefox) The adapter was refactored to TypeScript
 * (@GermanBluefox) The configuration dialog was migrated to JsonConfig
+* (@GermanBluefox) Added the message `help`: a description of all messages and the most important states for AI agents and script authors
 
 ### 3.29.0 (2026-12-13)
 * (@Apollon77, @reloxx13, @fkhr79) Optimize cookie, login and cookie refresh handling
