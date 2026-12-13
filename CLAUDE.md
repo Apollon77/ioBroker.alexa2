@@ -17,16 +17,17 @@ tests.
 ## Commands
 
 ```bash
-npm run build                             # tsc -p tsconfig.build.json  -> build/
+npm run build                             # build-adapter ts (type check + esbuild) -> build/
 npm run watch                             # same in watch mode
 npm run check                             # type check only (tsconfig.json, noEmit)
 npm run lint                              # eslint (@iobroker/eslint-config, flat config)
 npx eslint -c eslint.config.mjs --fix src # autofix + prettier formatting
 
+npm run test:ts                           # unit tests (src/**/*.test.ts)
 npm run test:package                      # validates package.json / io-package.json / admin JSON (fast)
 npm run test:integration                  # starts a real js-controller + adapter instance
 npm run translate                         # translate admin/i18n/en.json into the other languages
-npm run release-patch                     # @alcalzone/release-script, moves README changelog into io-package news
+npm run release patch                     # @alcalzone/release-script, moves README changelog into io-package news
 ```
 
 There is deliberately **no `prepare` script** — `npm ci` does not build. Because `build/` is neither committed nor
@@ -40,7 +41,11 @@ The integration test aborts if a js-controller is already running on the machine
 | `src/main.ts` | the whole adapter: one `Alexa2Adapter extends utils.Adapter` class (~8000 lines) |
 | `src/lib/constants.ts` | `KNOWN_DEVICE_TYPES` (device type id -> name/icon/commandSupport) and the command/control state definitions |
 | `src/lib/smarthomedevices.ts` | Smart-Home capability -> state definitions, color tables, `configureCapabilityObject()` |
+| `src/lib/help.ts` | answer of the `help` message — keep in sync with `processMessage()` |
 | `src/lib/statusTexts.ts` | translated status line for the config dialog (`getStatusInfoText` message) |
+| `src/lib/deviceManagement.ts` | device manager of admin (`@iobroker/dm-utils`): a card per Echo and per player (Echos and multiroom groups). Controls and actions only write the adapter's own states (ack=false); the adapter side is the `AlexaDmService` built in `onReady()` |
+| `src/lib/speakText.ts` | parser for `<volume>;<text>` of `Commands.speak` / `Commands.announcement` |
+| `src/lib/dmTexts.ts` | translated texts of the device manager |
 | `src/lib/types.ts` | `AlexaDevice`, `AlexaRemoteInstance` and the shapes of the Amazon responses the code relies on |
 | `src/lib/adapter-config.d.ts` | augments `ioBroker.AdapterConfig` — keep in sync with `native` in io-package.json and admin/jsonConfig.json |
 | `src/types/nearest-color.d.ts` | typings for `nearest-color` |
@@ -95,7 +100,7 @@ Always `this.setTimeout` / `this.setInterval` (adapter-core, auto-cleared on unl
 ## Conventions
 
 - **Behaviour is load-bearing.** State IDs, roles, `native` keys and `sendTo` commands (`getStatusInfo`,
-  `sendSequenceCommand`, `getStatusInfoText`) are used by user scripts.
+  `sendSequenceCommand`, `getStatusInfoText`, `help`) are used by user scripts.
 - Kept bugs / oddities from the JS version are marked with `// NOTE:` in the code (`grep -n "// NOTE:" src`). Fix them in
   separate commits.
 - Amazon responses are undocumented: types in `src/lib/types.ts` only cover the fields the code reads,

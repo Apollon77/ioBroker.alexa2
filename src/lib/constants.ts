@@ -1,8 +1,5 @@
 import type { ControlDefinition, KnownDeviceType, ListStateDefinition } from './types';
 
-/** Volume set by `MediaPlayer.mute` = false when no volume above 0 is known yet */
-export const MEDIA_PLAYER_UNMUTE_VOLUME = 30;
-
 export const PLAYER_CONTROLS: Record<string, ControlDefinition> = {
     controlPlay: {
         command: 'play',
@@ -85,6 +82,7 @@ export const COMMANDS: Record<string, ControlDefinition> = {
     singasong: { val: false, common: { type: 'boolean', read: false, write: true, role: 'button' } },
     tellstory: { val: false, common: { type: 'boolean', read: false, write: true, role: 'button' } },
     deviceStop: { val: false, common: { type: 'boolean', read: false, write: true, role: 'button' } },
+    reboot: { val: false, common: { type: 'boolean', read: false, write: true, role: 'button' } },
     calendarToday: { val: false, common: { type: 'boolean', read: false, write: true, role: 'button' } },
     calendarTomorrow: { val: false, common: { type: 'boolean', read: false, write: true, role: 'button' } },
     calendarNext: { val: false, common: { type: 'boolean', read: false, write: true, role: 'button' } },

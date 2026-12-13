@@ -36,5 +36,6 @@
     "Proxy-Port": "Proxy-port",
     "(0 = random port)": "(0 = véletlen választott port)",
     "Proxy Binding to certain IP": "Proxy-kapcsolat bizonyos IP-címekhez",
-    "External Container-IP (Docker)": "Külső konténer-IP címe (Docker)"
+    "External Container-IP (Docker)": "Külső konténer-IP címe (Docker)",
+    "Devices": "Eszközök"
 }

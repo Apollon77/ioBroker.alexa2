@@ -106,6 +106,7 @@ With Commands, you can trigger some actions on your Alexa-Device. If you use the
 | traffic       | Traffic news                                                                                                                                                                        | Button                                                                                                       |
 | weather       | Weather news                                                                                                                                                                        | Button                                                                                                       |
 | deviceStop    | Stop all actions on device                                                                                                                                                          | Button                                                                                                       |
+| reboot        | Restart the device. Only available for devices that support it                                                                                                                      | Button                                                                                                       |
 | notification  | Send text notification to customer of the device                                                                                                                                    | Text, optionally specify title "title;text"                                                                  |
 | announcement  | Play announcement (like speak but with Bing before text) <br>*Note: will only work if announcements (for this device) are activated and the device is not in "do not disturb"-mode* | Text                                                                                                         |
 | ssml          | Speak SSML XML string <br>*Note: will only work if announcements (for this device) are activated and the device is not in "do not disturb"-mode*                                    | Text                                                                                                         |
@@ -155,34 +156,6 @@ Directly tell Alexa to play Music or a playlist from supported music providers. 
 | My-Library-Playlist   | Playlist to play with My Library   | Text input |
 | Tune-In               | Phrase to play with Tune In        | Text input |
 | Tune-In-Playlist      | Playlist to play with Tune In      | Text input |
-
-### alexa2.0.Echo-Devices.Serialnumber.MediaPlayer.*
-The same player once more, laid out the way `@iobroker/type-detector` expects a media player, so ioBroker.assistant,
-ioBroker.devices, the material UI and other adapters recognize the Echo as media player. The values are taken over from
-`Player.*`, writes are executed like the corresponding `Player.*`/`Commands.*` state. `Player.*` stays unchanged.
-Assign the channel `MediaPlayer` (not `Player`) to a room (`enum.rooms`) to see it there.
-
-| State name | role                  | meaning                                                                                  |
-|------------|-----------------------|------------------------------------------------------------------------------------------|
-| state      | media.state           | true = playing, false = paused/stopped                                                   |
-| play       | button.play           | Play                                                                                     |
-| pause      | button.pause          | Pause                                                                                    |
-| stop       | button.stop           | Stop (like "Alexa, stop", `Commands.deviceStop`)                                         |
-| next       | button.next           | Next title (only devices with music player)                                              |
-| prev       | button.prev           | Previous title (only devices with music player)                                          |
-| shuffle    | media.mode.shuffle    | Shuffle on/off (only devices with music player)                                          |
-| repeat     | media.mode.repeat     | 0 = off, 1 = all; Amazon knows no "repeat one", 2 is handled like 1                      |
-| title      | media.title           | Current title                                                                            |
-| artist     | media.artist          | Current artist                                                                           |
-| album      | media.album           | Current album                                                                            |
-| cover      | media.cover           | URL of the cover                                                                         |
-| duration   | media.duration        | Length of the current title in seconds                                                   |
-| elapsed    | media.elapsed         | Elapsed time in seconds                                                                  |
-| volume     | level.volume          | Volume 0-100                                                                             |
-| mute       | media.mute            | true when muted or the volume is 0; Amazon has no mute command, so writing true sets the volume to 0 and false restores the last volume |
-| playerName | media.player.name     | Name of the device                                                                       |
-| playerType | media.player.type     | Type of the device                                                                       |
-| reachable  | indicator.reachable   | Device is online                                                                         |
 
 ### alexa2.0.Echo-Devices.Serialnumber.Player.*
 States to control the Playback of the device and to see the current status and media information
@@ -459,6 +432,9 @@ A structure like the following is possible:
 
 ```
 
+## Messages for scripts and AI agents
+`sendTo('alexa2.0', 'help', {})` answers `{ help, commands }`: a description of the messages and of the most important command states for AI agents (e.g. pi-agent) and script authors, and the list of the messages with `write` (`true` if the message has an effect on a device).
+
 ## Troubleshooting
 
 ### Problem with Cookie determination with SMS based 2FA flow
@@ -534,10 +510,19 @@ If your region is not present, and you find out the value, do not hesitate to en
 ## Changelog
 
 ### **WORK IN PROGRESS**
-* (@GermanBluefox) Added the channel `MediaPlayer` to every player device: the player with the IDs and roles the type-detector expects, so ioBroker.assistant, devices, material and others recognize the Echo as media player. `Player` is unchanged
-* (@GermanBluefox) Breaking change: Node.js >= 22.19.0, js-controller >= 6.0.11 and admin >= 7.0.0 are required now
+* (@GermanBluefox) Breaking change: Node.js >= 22.19.0, js-controller >= 6.0.11 and admin >= 8.0.1 are required now
 * (@GermanBluefox) The adapter was refactored to TypeScript
 * (@GermanBluefox) The configuration dialog was migrated to JsonConfig
+* (@GermanBluefox) Added the message `help`: a description of all messages and the most important states for AI agents and script authors
+* (@GermanBluefox) Added the device manager: every Echo shows its status, "do not disturb", announcements, voice commands, alarms and its voice history; every Echo and multiroom group has a player card with cover, title, play/pause, previous/next, volume, shuffle and repeat. The devices are also shown in the tab "Devices" of the instance settings
+* (@Apollon77) Fixed `Commands.speak` and `Commands.announcement` with a volume: the volume now also works for texts with line breaks and for all members of a multiroom group
+
+### 3.29.0 (2026-12-13)
+* (@Apollon77, @reloxx13, @fkhr79) Optimize cookie, login and cookie refresh handling
+* (@GermanBluefox, @Apollon77) Fix lost push updates, e.g. for player state and media
+* (@Apollon77) Detect a lost push connection and reconnect, and retry when the first push connection fails
+* (@dmunozfer) Fix updating of list items
+* (@Voodoo2man) Add `Commands.reboot` to restart Echo devices that support it
 
 ### 3.28.3 (2026-07-06)
 * (@Apollon77) Fix the proxy login process when no static port is specified

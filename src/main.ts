@@ -13,11 +13,13 @@ import {
     KNOWN_DEVICE_TYPES,
     LIST_ITEMS_OBJECTS,
     LIST_OBJECTS,
-    MEDIA_PLAYER_UNMUTE_VOLUME,
     MUSIC_CONTROLS,
     PLAYER_CONTROLS,
 } from './lib/constants';
+import { AlexaDeviceManagement, type DmEchoDevice, type DmHistoryEntry } from './lib/deviceManagement';
+import { getHelpText, HELP_COMMANDS } from './lib/help';
 import * as shObjects from './lib/smarthomedevices';
+import { parseSpeakText } from './lib/speakText';
 import { getStatusInfoText } from './lib/statusTexts';
 import type {
     AdapterObjectDefinition,
@@ -51,7 +53,6 @@ import type {
     HistoryJson,
     LastPlayerState,
     MacDms,
-    MediaPlayerCache,
     MultiroomCommandCallback,
     NotificationActiveTimer,
     NotificationEntry,
@@ -99,6 +100,13 @@ const USE_CRASH_CHECK = true;
 /** Adapter root directory. __dirname is build/ now, but all files are still stored next to package.json */
 const ADAPTER_DIR = join(__dirname, '..');
 
+/** The most entries of the voice history kept per device for the device manager */
+const DEVICE_HISTORY_SIZE = 50;
+/** The device manager asks Amazon for the voice history at most this often (ms) */
+const DEVICE_HISTORY_FETCH_INTERVAL = 30000;
+/** How long the details of the device manager wait for the voice history of Amazon (ms) */
+const DEVICE_HISTORY_FETCH_TIMEOUT = 10000;
+
 class Alexa2Adapter extends utils.Adapter {
     /** Assigned in main() before anything else uses it */
     private alexa!: AlexaRemoteInstance;
@@ -130,8 +138,6 @@ class Alexa2Adapter extends utils.Adapter {
     /** serialNumber -> utterance (lower case) -> state id */
     private routineTriggerUtterances: Record<string, Record<string, string>> | undefined;
     private playerDevices: Record<string, boolean> = {};
-    /** serialNumber -> last values of the Player states the MediaPlayer channel is derived from */
-    private mediaPlayerCache: Record<string, MediaPlayerCache> = {};
     private playingDevices: Record<string, boolean> = {};
     private appDevices: Record<string, AlexaDevice> = {};
     /** listId -> object id part of the list */
@@ -172,6 +178,14 @@ class Alexa2Adapter extends utils.Adapter {
     };
     private checkerInterval: ioBroker.Interval | null | undefined = null;
 
+    /** The cards of the devices in the device manager of admin */
+    private deviceManagement: AlexaDeviceManagement | null = null;
+    /** serialNumber -> voice history for the device manager, the newest entry first */
+    private deviceHistory: Record<string, DmHistoryEntry[]> = {};
+    /** When Amazon delivered the voice history for the device manager the last time */
+    private deviceHistoryFetchedAt = 0;
+    private deviceHistoryRequest: Promise<boolean> | null = null;
+
     public constructor(options: Partial<utils.AdapterOptions> = {}) {
         super({ ...options, name: 'alexa2' });
 
@@ -190,6 +204,17 @@ class Alexa2Adapter extends utils.Adapter {
     }
 
     private onReady(): void {
+        this.deviceManagement = new AlexaDeviceManagement(this, {
+            isReady: () => this.initDone,
+            loginUrl: () => this.proxyUrl,
+            devices: () => this.deviceManagerDevices(),
+            hasObject: id => !!this.adapterObjects[id],
+            childIds: id =>
+                Object.keys(this.adapterObjects).filter(
+                    child => child.startsWith(`${id}.`) && !child.includes('.', id.length + 1),
+                ),
+            history: serialNumber => this.deviceManagerHistory(serialNumber),
+        });
         this.initSentry(() => {
             // Intentionally kept as before: checkInstanceObject() is started first and calls main() when done,
             // loadExistingAccessories() runs in parallel to it (the original code passed the *result* of
@@ -204,7 +229,6 @@ class Alexa2Adapter extends utils.Adapter {
         return this.alexa.find(serialOrName) as AlexaDevice | null;
     }
 
-    // ---- converted from main.js (part A) ----
     private onUnload(callback: () => void): void {
         this.stopped = true;
         if (this.resetCrashCheckerTimeout) {
@@ -245,233 +269,17 @@ class Alexa2Adapter extends utils.Adapter {
                 this.clearTimeout(this.shDeviceRefreshTimeoutAfterControl[timer]),
         );
 
+        this.deviceManagement?.destroy();
+
         if (this.alexa) {
             this.alexa.stop();
         }
         callback && callback();
     }
 
-    /**
-     * Creates the channel `MediaPlayer` next to `Player`. It holds the same information, but with the IDs, roles and
-     * types the type-detector expects for a media player (pattern `mediaPlayer` of `@iobroker/type-detector`), so
-     * ioBroker.assistant, devices, material and others recognize the Echo as media player.
-     * `Player` stays untouched (user scripts use it). The values are mirrored from the `Player` states by
-     * mirrorToMediaPlayer(), writes are handed to the triggers of the `Player`/`Commands` states, so the logic to
-     * talk to Amazon exists only once.
-     */
-    private createMediaPlayerStates(device: AlexaDevice, devId: string): void {
-        const mpId = `${devId}.MediaPlayer`;
-        const serial = device.serialNumber;
-        this.mediaPlayerCache[serial] = this.mediaPlayerCache[serial] || { written: {} };
-
-        // The triggers are looked up on every write: Commands.* is created after the player
-        const forward = (targets: string[], value: ioBroker.StateValue): void => {
-            for (const target of targets) {
-                const trigger = this.stateChangeTrigger[`${devId}.${target}`];
-                if (typeof trigger === 'function') {
-                    trigger(value);
-                    return;
-                }
-            }
-            this.log.warn(`${mpId}: no handler found for ${targets.join(' / ')}`);
-        };
-
-        this.setOrUpdateObject(mpId, {
-            type: 'channel',
-            common: { name: 'Media player (type-detector)', role: 'media.music' },
-        });
-
-        this.setOrUpdateObject(`${mpId}.state`, {
-            common: { type: 'boolean', role: 'media.state', write: false, def: false, desc: 'true = playing' },
-        });
-        this.setOrUpdateObject(
-            `${mpId}.play`,
-            { common: { type: 'boolean', role: 'button.play', read: false } },
-            (value: boolean) => forward(['Player.controlPlay'], value),
-        );
-        this.setOrUpdateObject(
-            `${mpId}.pause`,
-            { common: { type: 'boolean', role: 'button.pause', read: false } },
-            (value: boolean) => forward(['Player.controlPause'], value),
-        );
-        // Amazon has no stop command for the player, "Alexa, stop" does it
-        this.setOrUpdateObject(
-            `${mpId}.stop`,
-            { common: { type: 'boolean', role: 'button.stop', read: false } },
-            (value: boolean) => forward(['Commands.deviceStop', 'Player.controlPause'], value),
-        );
-
-        if (device.hasMusicPlayer) {
-            this.setOrUpdateObject(
-                `${mpId}.next`,
-                { common: { type: 'boolean', role: 'button.next', read: false } },
-                (value: boolean) => forward(['Player.controlNext'], value),
-            );
-            this.setOrUpdateObject(
-                `${mpId}.prev`,
-                { common: { type: 'boolean', role: 'button.prev', read: false } },
-                (value: boolean) => forward(['Player.controlPrevious'], value),
-            );
-            this.setOrUpdateObject(
-                `${mpId}.shuffle`,
-                { common: { type: 'boolean', role: 'media.mode.shuffle', def: false } },
-                (value: boolean) => forward(['Player.controlShuffle'], value),
-            );
-            // Amazon only knows repeat on/off, "one" (2) is handled as "all"
-            this.setOrUpdateObject(
-                `${mpId}.repeat`,
-                {
-                    common: {
-                        type: 'number',
-                        role: 'media.mode.repeat',
-                        min: 0,
-                        max: 2,
-                        def: 0,
-                        states: { 0: 'off', 1: 'all', 2: 'one' },
-                    },
-                },
-                (value: number) => forward(['Player.controlRepeat'], value > 0),
-            );
-        }
-
-        this.setOrUpdateObject(`${mpId}.title`, {
-            common: { type: 'string', role: 'media.title', write: false, def: '' },
-        });
-        this.setOrUpdateObject(`${mpId}.artist`, {
-            common: { type: 'string', role: 'media.artist', write: false, def: '' },
-        });
-        this.setOrUpdateObject(`${mpId}.album`, {
-            common: { type: 'string', role: 'media.album', write: false, def: '' },
-        });
-        this.setOrUpdateObject(`${mpId}.cover`, {
-            common: { type: 'string', role: 'media.cover', write: false, def: '' },
-        });
-        this.setOrUpdateObject(`${mpId}.duration`, {
-            common: { type: 'number', role: 'media.duration', write: false, def: 0, unit: 'sec' },
-        });
-        this.setOrUpdateObject(`${mpId}.elapsed`, {
-            common: { type: 'number', role: 'media.elapsed', write: false, def: 0, unit: 'sec' },
-        });
-
-        if (device.capabilities.includes('VOLUME_SETTING')) {
-            this.setOrUpdateObject(
-                `${mpId}.volume`,
-                { common: { type: 'number', role: 'level.volume', min: 0, max: 100, unit: '%' } },
-                (value: number) => forward(['Player.volume'], value),
-            );
-            // Amazon has no mute command: mute sets the volume to 0, unmute restores the last volume
-            this.setOrUpdateObject(
-                `${mpId}.mute`,
-                { common: { type: 'boolean', role: 'media.mute', def: false } },
-                (value: boolean) => {
-                    const cache = this.mediaPlayerCache[serial];
-                    forward(['Player.volume'], value ? 0 : cache.lastVolume || MEDIA_PLAYER_UNMUTE_VOLUME);
-                },
-            );
-        }
-
-        this.setOrUpdateObject(
-            `${mpId}.playerName`,
-            { common: { type: 'string', role: 'media.player.name', write: false } },
-            device._name,
-        );
-        this.setOrUpdateObject(
-            `${mpId}.playerType`,
-            { common: { type: 'string', role: 'media.player.type', write: false } },
-            device.deviceTypeDetails ? device.deviceTypeDetails.name : 'Unknown',
-        );
-        this.setOrUpdateObject(
-            `${mpId}.reachable`,
-            { common: { type: 'boolean', role: 'indicator.reachable', write: false } },
-            !!device.online,
-        );
-    }
-
-    /**
-     * Mirrors an acknowledged change of a `Player` state (or of `online`) into the `MediaPlayer` channel.
-     *
-     * @param id own state id without namespace
-     * @param val new value
-     */
-    private mirrorToMediaPlayer(id: string, val: ioBroker.StateValue): void {
-        if (!id.startsWith('Echo-Devices.')) {
-            return;
-        }
-        const parts = id.split('.');
-        const cache = this.mediaPlayerCache[parts[1]];
-        if (!cache || parts.length > 4) {
-            return;
-        }
-        const mpId = `Echo-Devices.${parts[1]}.MediaPlayer`;
-        const set = (name: string, value: ioBroker.StateValue): void => {
-            // only objects created for this device; unchanged values are not written again
-            if (!this.adapterObjects[`${mpId}.${name}`] || cache.written[name] === value) {
-                return;
-            }
-            cache.written[name] = value;
-            void this.setState(`${mpId}.${name}`, value, true);
-        };
-
-        switch (parts.slice(2).join('.')) {
-            case 'online':
-                set('reachable', !!val);
-                break;
-            case 'Player.currentState':
-                set('state', !!val);
-                break;
-            case 'Player.currentTitle':
-                set('title', String(val ?? ''));
-                break;
-            case 'Player.currentArtist':
-                set('artist', String(val ?? ''));
-                break;
-            case 'Player.currentAlbum':
-                set('album', String(val ?? ''));
-                break;
-            case 'Player.mainArtUrl':
-                cache.mainArtUrl = String(val ?? '');
-                set('cover', cache.mainArtUrl || cache.imageURL || '');
-                break;
-            case 'Player.imageURL':
-                cache.imageURL = String(val ?? '');
-                set('cover', cache.mainArtUrl || cache.imageURL || '');
-                break;
-            case 'Player.mediaLength':
-                set('duration', Number(val) || 0);
-                break;
-            case 'Player.mediaProgress':
-                set('elapsed', Number(val) || 0);
-                break;
-            case 'Player.controlShuffle':
-                set('shuffle', !!val);
-                break;
-            case 'Player.controlRepeat':
-                set('repeat', val ? 1 : 0);
-                break;
-            case 'Player.volume':
-                if (typeof val === 'number') {
-                    cache.volume = val;
-                    if (val > 0) {
-                        cache.lastVolume = val;
-                    }
-                    set('volume', val);
-                    set('mute', !!cache.muted || val === 0);
-                }
-                break;
-            case 'Player.muted':
-                cache.muted = !!val;
-                set('mute', cache.muted || cache.volume === 0);
-                break;
-        }
-    }
-
     private onStateChange(id: string, state: ioBroker.State | null | undefined): void {
         this.log.debug(`State changed ${id}: ${JSON.stringify(state)}`);
-        if (!state) {
-            return;
-        }
-        if (state.ack) {
-            this.mirrorToMediaPlayer(id.substring(this.namespace.length + 1), state.val);
+        if (!state || state.ack) {
             return;
         }
         id = id.substring(this.namespace.length + 1);
@@ -861,8 +669,22 @@ class Alexa2Adapter extends utils.Adapter {
     }
 
     private processMessage(msg: ioBroker.Message): void {
+        if (msg.command?.startsWith('dm:')) {
+            // the messages of the device manager, answered by AlexaDeviceManagement
+            return;
+        }
         this.log.debug(`Message: ${JSON.stringify(msg)}`);
         switch (msg.command) {
+            case 'help':
+                if (msg.callback) {
+                    this.sendTo(
+                        msg.from,
+                        msg.command,
+                        { help: getHelpText(this.namespace), commands: HELP_COMMANDS },
+                        msg.callback,
+                    );
+                }
+                break;
             case 'getStatusInfoText':
                 // Status line of the JsonConfig instance settings (textSendTo)
                 if (msg.callback) {
@@ -1579,7 +1401,6 @@ class Alexa2Adapter extends utils.Adapter {
         });
     }
 
-    // ---- converted from main.js (part B) ----
     /**
      * alexa-remote2 smart home methods typed as they are really implemented and used here.
      * The typings of alexa-remote2 declare the callbacks/entityType as mandatory and parameters as string[].
@@ -1730,7 +1551,7 @@ class Alexa2Adapter extends utils.Adapter {
             return callback && callback();
         }
 
-        // Cache file stays in the adapter root directory (was path.join(__dirname, ...) in main.js)
+        // Cache file stays in the adapter root directory
         const cachedDeviceStatesFileName = join(ADAPTER_DIR, `cachedDeviceStates.${this.namespace}.json`);
         try {
             if (existsSync(cachedDeviceStatesFileName)) {
@@ -1764,7 +1585,7 @@ class Alexa2Adapter extends utils.Adapter {
     }
 
     /**
-     * @param entityId entity id of the device - for groups this is an array of entity ids (as in main.js)
+     * @param entityId entity id of the device - for groups this is an array of entity ids
      * @param objs capability objects of a namespace (with selectorName), action objects or a single object
      * @param selectorName property name to select from objs or null
      * @param changedParamName name of the changed parameter
@@ -2184,7 +2005,7 @@ class Alexa2Adapter extends utils.Adapter {
     private getCachedSmarthomeDevices(
         callback: (err: Error | null | undefined, res: AmazonJson | null | undefined) => void,
     ): void {
-        // Cache file stays in the adapter root directory (was path.join(__dirname, ...) in main.js)
+        // Cache file stays in the adapter root directory
         const cachedDevicesFilename = join(ADAPTER_DIR, `cachedDevices.${this.namespace}.json`);
 
         const getCachedDeviceList = (ignoreTimestamp?: boolean): AmazonJson | null => {
@@ -2273,8 +2094,7 @@ class Alexa2Adapter extends utils.Adapter {
     }
 
     /**
-     * Callback receives the error of getCachedSmarthomeDevices() (if any) - as in main.js.
-     * A callback without parameters (as listed in the contract) is assignable to this type.
+     * Callback receives the error of getCachedSmarthomeDevices() (if any).
      */
     private createSmarthomeStates(callback?: (err?: Error | null) => void): void {
         if (!this.config.synchronizeSmartHomeDevices) {
@@ -2444,7 +2264,6 @@ class Alexa2Adapter extends utils.Adapter {
                                         this.shAlexa.setEnablementForSmarthomeDevice(n, val);
                                     },
                                 );
-                                // values were bound via .bind(alexa, ...) in main.js
                                 const deleteEntityId: string = shDevice.entityId;
                                 this.setOrUpdateObject(
                                     `Smart-Home-Devices.${shDevice.entityId}.#delete`,
@@ -2501,7 +2320,7 @@ class Alexa2Adapter extends utils.Adapter {
                                             ) {
                                                 continue;
                                             } else if (!cap.properties.retrievable) {
-                                                // NOTE: capabilitiesReadable is assigned but never read (as in main.js)
+                                                // NOTE: capabilitiesReadable is assigned but never read
                                                 capabilitiesReadable = capabilitiesReadable || false;
                                                 if (!(
                                                     cap.properties.proactivelyReported &&
@@ -2612,7 +2431,6 @@ class Alexa2Adapter extends utils.Adapter {
                                                         });
                                                     }
 
-                                                    // values were bound via .bind(alexa, ...) in main.js
                                                     const entityId: string = shDevice.entityId;
                                                     const paramName = origName;
                                                     const applianceId: string = shDevice.applianceId;
@@ -2886,7 +2704,6 @@ class Alexa2Adapter extends utils.Adapter {
                                             }
                                             obj.native.readable = readable;
 
-                                            // values were bound via .bind(alexa, ...) in main.js
                                             const entityId: string = shDevice.entityId;
                                             const paramName = obj.common.name;
                                             const applianceId: string = shDevice.applianceId;
@@ -3066,7 +2883,6 @@ class Alexa2Adapter extends utils.Adapter {
                                         `Smarthome-Device ${shDevice.entityId} is readable / cloud readable (${capabilitiesCloudReadable})`,
                                     );
                                     readableCounter++;
-                                    // value was bound via .bind(alexa, ...) in main.js
                                     const applianceId: string = shDevice.applianceId;
                                     this.setOrUpdateObject(
                                         `Smart-Home-Devices.${shDevice.entityId}.#query`,
@@ -3174,7 +2990,6 @@ class Alexa2Adapter extends utils.Adapter {
                                     object: groupData,
                                 },
                             });
-                            // value was bound via .bind(alexa, i) in main.js
                             const groupEntityId = i;
                             this.setOrUpdateObject(
                                 `Smart-Home-Devices.${groupIdShort}.#delete`,
@@ -3193,10 +3008,10 @@ class Alexa2Adapter extends utils.Adapter {
                                 }
                                 //obj.common.read = false;
 
-                                // values were bound via .bind(alexa, ...) in main.js, i.e. evaluated now (not when called)
+                                // evaluated now, not when the state is changed
                                 const entityId = Object.keys(groupParamData.entityIds);
                                 const paramName = obj.common.name;
-                                // NOTE: this is an array of appliance ids (bound like this in main.js), used as if it were
+                                // NOTE: this is an array of appliance ids, used as if it were
                                 // a single id: as object key it becomes 'id1,id2', and applianceId.startsWith() below throws
                                 // a TypeError. Kept as before, the cast only exists to keep the original code compiling.
                                 const applianceId = Object.keys(groupParamData.applianceIds) as unknown as string;
@@ -3329,7 +3144,6 @@ class Alexa2Adapter extends utils.Adapter {
         });
     }
 
-    // ---- converted from main.js (part C) ----
     private scheduleHistoryUpdate(delay?: number): void {
         if (delay === undefined) {
             // NOTE: checks updateStateInterval and not updateHistoryInterval - kept as before
@@ -3423,6 +3237,7 @@ class Alexa2Adapter extends utils.Adapter {
             this.log.debug(`Ignore History entry because configured: ${JSON.stringify(o)}`);
             return;
         }
+        this.rememberHistory(o);
 
         void this.setState('History.name', o.name, true);
         void this.setState('History.serialNumber', o.deviceSerialNumber, true);
@@ -3513,6 +3328,100 @@ class Alexa2Adapter extends utils.Adapter {
             }
         }
         void this.setState('History.json', JSON.stringify(jsonHistory), true);
+    }
+
+    /**
+     * Keeps an entry of the voice history for the device manager. The states "History.*" have the last entry of all
+     * devices only.
+     *
+     * @param o entry of getCustomerHistoryRecords() or of the event "ws-device-activity"
+     */
+    private rememberHistory(o: AmazonJson): void {
+        const serialNumber: unknown = o.deviceSerialNumber;
+        const ts: unknown = o.creationTimestamp;
+        if (typeof serialNumber !== 'string' || typeof ts !== 'number') {
+            return;
+        }
+        const summary: string = o.description?.summary || '';
+        if (!summary) {
+            return;
+        }
+        let answer: string = o.alexaResponse || '';
+        const best = o.domainAttributes?.nBestList?.[0];
+        if (!answer && best) {
+            answer = best.answerText || best.text || '';
+        }
+        const list = (this.deviceHistory[serialNumber] ||= []);
+        const known = list.find(entry => entry.ts === ts);
+        if (known) {
+            known.answer ||= answer;
+            return;
+        }
+        list.push({ ts, summary, answer });
+        list.sort((a, b) => b.ts - a.ts);
+        if (list.length > DEVICE_HISTORY_SIZE) {
+            list.length = DEVICE_HISTORY_SIZE;
+        }
+    }
+
+    /**
+     * The voice history of a device for the device manager: the last entries of the account from Amazon, together with
+     * those that arrived since the start. Parallel calls share one request.
+     *
+     * @param serialNumber serial number of the device
+     */
+    private async deviceManagerHistory(
+        serialNumber: string,
+    ): Promise<{ entries: DmHistoryEntry[]; incomplete: boolean }> {
+        let incomplete = !this.initDone;
+        if (this.initDone && Date.now() - this.deviceHistoryFetchedAt > DEVICE_HISTORY_FETCH_INTERVAL) {
+            this.deviceHistoryRequest ??= this.fetchDeviceHistory().finally(() => (this.deviceHistoryRequest = null));
+            let timeout: ioBroker.Timeout | undefined;
+            const timedOut = new Promise<boolean>(resolve => {
+                timeout = this.setTimeout(() => resolve(false), DEVICE_HISTORY_FETCH_TIMEOUT);
+            });
+            incomplete = !(await Promise.race([this.deviceHistoryRequest, timedOut]));
+            this.clearTimeout(timeout);
+        }
+        return { entries: this.deviceHistory[serialNumber] || [], incomplete };
+    }
+
+    /** Resolves to false when Amazon did not deliver the voice history */
+    private fetchDeviceHistory(): Promise<boolean> {
+        return new Promise<boolean>(resolve => {
+            this.alexa.getCustomerHistoryRecords({ filter: true }, (err, res) => {
+                if (err || !Array.isArray(res)) {
+                    this.log.debug(`Cannot read the voice history: ${err ? err.message : 'no data'}`);
+                    return resolve(false);
+                }
+                this.deviceHistoryFetchedAt = Date.now();
+                (res as AmazonJson[]).forEach(record => this.rememberHistory(record));
+                resolve(true);
+            });
+        });
+    }
+
+    /** The Echo devices and multiroom groups for the device manager: those, which have objects */
+    private deviceManagerDevices(): DmEchoDevice[] {
+        if (!this.initDone) {
+            return [];
+        }
+        const result: DmEchoDevice[] = [];
+        for (const device of Object.values(this.alexa.serialNumbers) as AlexaDevice[]) {
+            if (device.ignore || !this.adapterObjects[`Echo-Devices.${device.serialNumber}`]) {
+                continue;
+            }
+            const known = device.deviceTypeDetails;
+            result.push({
+                serialNumber: device.serialNumber,
+                name: device._name,
+                model: known && known.name !== 'Unknown' ? known.name : device.deviceType,
+                deviceType: device.deviceType,
+                icon: known?.icon,
+                isGroup: !!device.isMultiroomDevice,
+            });
+        }
+        return result;
     }
 
     private iterateMultiroom(
@@ -3958,8 +3867,6 @@ class Alexa2Adapter extends utils.Adapter {
                                             );
                                         }
 
-                                        this.createMediaPlayerStates(device, devId);
-
                                         if (device.hasMusicPlayer) {
                                             for (const c of Object.keys(MUSIC_CONTROLS)) {
                                                 const obj: (typeof MUSIC_CONTROLS)[string] = JSON.parse(
@@ -4192,6 +4099,12 @@ class Alexa2Adapter extends utils.Adapter {
                                             if (c === 'notification' && device.isMultiroomDevice) {
                                                 continue;
                                             }
+                                            if (
+                                                c === 'reboot' &&
+                                                !device.capabilities.includes('ALEXA_DEVICE_REBOOT')
+                                            ) {
+                                                continue;
+                                            }
                                             const obj: (typeof COMMANDS)[string] = JSON.parse(
                                                 JSON.stringify(COMMANDS[c]),
                                             );
@@ -4217,6 +4130,20 @@ class Alexa2Adapter extends utils.Adapter {
                                                 obj.val,
                                                 (value: SequenceCommandValue) => {
                                                     const command = COMMANDS[c].command || c;
+                                                    if (command === 'reboot') {
+                                                        if (!value) {
+                                                            return;
+                                                        }
+                                                        this.alexa.rebootDevice(device, err => {
+                                                            if (err) {
+                                                                this.log.error(
+                                                                    `${device.serialNumber} Error rebooting device: ${err}`,
+                                                                );
+                                                            }
+                                                            void this.setState(`${devId}.Commands.reboot`, false, true);
+                                                        });
+                                                        return;
+                                                    }
                                                     const commandsToExecute: SequenceCommandEntry[] = [];
                                                     const speakVolumeCommands: SequenceCommandEntry[] = [];
                                                     const speakVolumeResetCommands: SequenceCommandEntry[] = [];
@@ -4346,9 +4273,7 @@ class Alexa2Adapter extends utils.Adapter {
                                                 if (!value) {
                                                     return;
                                                 }
-                                                // the original reassigned `value` in the iterator below,
-                                                // a string typed local variable is used for that now
-                                                let speakText: string = value;
+                                                const { volume: textVolume, text: speakText } = parseSpeakText(value);
 
                                                 const speakVolumeCommands: SequenceCommandEntry[] = [];
                                                 const speakCommands: SequenceCommandEntry[] = [];
@@ -4357,20 +4282,7 @@ class Alexa2Adapter extends utils.Adapter {
                                                 this.iterateMultiroom(
                                                     device,
                                                     (iteratorDevice, nextCallback) => {
-                                                        let valueArr = speakText.match(
-                                                            /^(([^;0-9]+);)?(([0-9]{1,3});)?(.+)$/,
-                                                        ) as string[] | null;
-                                                        if (!valueArr) {
-                                                            valueArr = [];
-                                                        }
-                                                        // NOTE: the volume from the text is a string, the one of
-                                                        // the device a number - kept as before
-                                                        const speakVolume: string | number | undefined =
-                                                            valueArr[4] || iteratorDevice.speakVolume;
-                                                        speakText = valueArr[5] || speakText;
-                                                        if (!valueArr[4] && valueArr[1]) {
-                                                            speakText = valueArr[1] + speakText;
-                                                        }
+                                                        const speakVolume = textVolume ?? iteratorDevice.speakVolume;
                                                         this.getState(
                                                             `Echo-Devices.${iteratorDevice.serialNumber}.Player.volume`,
                                                             (err, state) => {
@@ -4385,8 +4297,8 @@ class Alexa2Adapter extends utils.Adapter {
                                                                 }
                                                                 if (
                                                                     speakVolume &&
-                                                                    (speakVolume as number) > 0 &&
-                                                                    speakVolume !== speakVolumeReset
+                                                                    speakVolume > 0 &&
+                                                                    (textVolume || speakVolume !== speakVolumeReset)
                                                                 ) {
                                                                     speakVolumeCommands.push({
                                                                         command: 'volume',
@@ -4413,10 +4325,10 @@ class Alexa2Adapter extends utils.Adapter {
                                                                 });
                                                                 if (
                                                                     speakVolume &&
-                                                                    (speakVolume as number) > 0 &&
+                                                                    speakVolume > 0 &&
                                                                     speakVolumeReset &&
                                                                     speakVolumeReset > 0 &&
-                                                                    speakVolume !== speakVolumeReset
+                                                                    (textVolume || speakVolume !== speakVolumeReset)
                                                                 ) {
                                                                     speakVolumeResetCommands.push({
                                                                         command: 'volume',
@@ -4469,9 +4381,8 @@ class Alexa2Adapter extends utils.Adapter {
                                                 if (!value) {
                                                     return;
                                                 }
-                                                // the original reassigned `value` in the iterator below,
-                                                // a string typed local variable is used for that now
-                                                let announceText: string = value;
+                                                const { volume: textVolume, text: announceText } =
+                                                    parseSpeakText(value);
 
                                                 const speakVolumeCommands: SequenceCommandEntry[] = [];
                                                 const speakVolumeResetCommands: SequenceCommandEntry[] = [];
@@ -4480,20 +4391,7 @@ class Alexa2Adapter extends utils.Adapter {
                                                 this.iterateMultiroom(
                                                     device,
                                                     (iteratorDevice, nextCallback) => {
-                                                        let valueArr = announceText.match(
-                                                            /^(([^;0-9]+);)?(([0-9]{1,3});)?(.+)$/,
-                                                        ) as string[] | null;
-                                                        if (!valueArr) {
-                                                            valueArr = [];
-                                                        }
-                                                        // NOTE: the volume from the text is a string, the one of
-                                                        // the device a number - kept as before
-                                                        const speakVolume: string | number | undefined =
-                                                            valueArr[4] || iteratorDevice.speakVolume;
-                                                        announceText = valueArr[5] || announceText;
-                                                        if (!valueArr[4] && valueArr[1]) {
-                                                            announceText = valueArr[1] + announceText;
-                                                        }
+                                                        const speakVolume = textVolume ?? iteratorDevice.speakVolume;
                                                         this.getState(
                                                             `Echo-Devices.${iteratorDevice.serialNumber}.Player.volume`,
                                                             (err, state) => {
@@ -4508,8 +4406,8 @@ class Alexa2Adapter extends utils.Adapter {
                                                                 }
                                                                 if (
                                                                     speakVolume &&
-                                                                    (speakVolume as number) > 0 &&
-                                                                    speakVolume !== speakVolumeReset
+                                                                    speakVolume > 0 &&
+                                                                    (textVolume || speakVolume !== speakVolumeReset)
                                                                 ) {
                                                                     speakVolumeCommands.push({
                                                                         command: 'volume',
@@ -4522,10 +4420,10 @@ class Alexa2Adapter extends utils.Adapter {
                                                                 }
                                                                 if (
                                                                     speakVolume &&
-                                                                    (speakVolume as number) > 0 &&
+                                                                    speakVolume > 0 &&
                                                                     speakVolumeReset &&
                                                                     speakVolumeReset > 0 &&
-                                                                    speakVolume !== speakVolumeReset
+                                                                    (textVolume || speakVolume !== speakVolumeReset)
                                                                 ) {
                                                                     speakVolumeResetCommands.push({
                                                                         command: 'volume',
@@ -4994,7 +4892,6 @@ class Alexa2Adapter extends utils.Adapter {
         });
     }
 
-    // ---- converted from main.js (part D) ----
     private async createDeviceStates(
         serialOrName: string | AlexaDevice,
         additionalDeviceData?: AdditionalDeviceData | null,
@@ -7014,7 +6911,6 @@ class Alexa2Adapter extends utils.Adapter {
         doIt();
     }
 
-    // ---- converted from main.js (part E) ----
     private getLists(listId?: string | null | (() => void), callback?: () => void): void {
         if (typeof listId === 'function') {
             callback = listId;
@@ -8135,6 +8031,7 @@ class Alexa2Adapter extends utils.Adapter {
                                                         this.subscribeStates('*');
                                                         this.subscribeObjects('*');
                                                         this.initDone = true;
+                                                        void this.deviceManagement?.devicesChanged();
 
                                                         this.updateHistory(() => {
                                                             this.updateDeviceConfigurationStates(() => {

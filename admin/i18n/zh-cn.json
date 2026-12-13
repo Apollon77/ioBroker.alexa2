@@ -36,5 +36,6 @@
     "Proxy-Port": "代理端口",
     "(0 = random port)": "（0 =随机端口）",
     "Proxy Binding to certain IP": "代理绑定到某些IP",
-    "External Container-IP (Docker)": "外部容器-IP（Docker）"
+    "External Container-IP (Docker)": "外部容器-IP（Docker）",
+    "Devices": "设备"
 }

@@ -36,5 +36,6 @@
     "Proxy-Port": "Проксі-порт",
     "(0 = random port)": "(0 = випадковий порт)",
     "Proxy Binding to certain IP": "Прив'язка проксі до певного IP",
-    "External Container-IP (Docker)": "Зовнішній контейнер-IP (Docker)"
+    "External Container-IP (Docker)": "Зовнішній контейнер-IP (Docker)",
+    "Devices": "Пристрої"
 }

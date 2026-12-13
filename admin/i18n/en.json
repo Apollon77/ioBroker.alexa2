@@ -36,5 +36,6 @@
     "Proxy-Port": "Proxy-Port",
     "(0 = random port)": "(0 = random port)",
     "Proxy Binding to certain IP": "Proxy Binding to certain IP",
-    "External Container-IP (Docker)": "External Container-IP (Docker)"
+    "External Container-IP (Docker)": "External Container-IP (Docker)",
+    "Devices": "Devices"
 }
