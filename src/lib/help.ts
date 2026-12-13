@@ -64,7 +64,7 @@ volumes as number):
 - Commands.reboot (true): restarts the device, only on devices that support it and only on explicit request.
 - Commands.weather, traffic, flashbriefing, goodmorning, joke, tellstory, singasong, calendarToday ... (true), sound
   (sound ID), skill (skill ID), curatedtts: as in sendSequenceCommand.
-- Player.volume (0-100), Player.controlPlay, controlPause, controlNext, controlPrevious (true), Player.currentState
+- Player.volume (0-100), Player.controlPlay, controlPause, controlNext, controlPrevious, controlStop (true), Player.currentState
   (true = playing), currentTitle, currentArtist, Player.TuneIn-Station (a station name or ID to play).
 - Routines.<id> (true): runs that Alexa routine; common.name of the state object is the name of the routine.
 ${namespace}.Echo-Devices.CommandsAll.deviceStop (true) and CommandsAll.deviceDoNotDisturb: the same for all devices.

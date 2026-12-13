@@ -3144,6 +3144,28 @@ class Alexa2Adapter extends utils.Adapter {
         });
     }
 
+    /** Stops everything the device does, like "Alexa, stop". For a multiroom group on all its members */
+    private stopDevice(device: AlexaDevice): void {
+        const commands: SequenceCommandEntry[] = [];
+        this.iterateMultiroom(
+            device,
+            (iteratorDevice, nextCallback) => {
+                commands.push({ command: 'deviceStop', value: true, device: iteratorDevice.serialNumber });
+                nextCallback && nextCallback();
+            },
+            () => {
+                if (commands.length) {
+                    this.alexa.sendMultiSequenceCommand(
+                        device.serialNumber,
+                        commands,
+                        'ParallelNode',
+                        this.alexa.ownerCustomerId,
+                    );
+                }
+            },
+        );
+    }
+
     private scheduleHistoryUpdate(delay?: number): void {
         if (delay === undefined) {
             // NOTE: checks updateStateInterval and not updateHistoryInterval - kept as before
@@ -3800,6 +3822,38 @@ class Alexa2Adapter extends utils.Adapter {
                                             );
                                         }
 
+                                        if (device.deviceTypeDetails?.commandSupport) {
+                                            this.setOrUpdateObject(
+                                                `${devId}.Player.controlStop`,
+                                                {
+                                                    common: {
+                                                        type: 'boolean',
+                                                        read: false,
+                                                        write: true,
+                                                        role: 'button.stop',
+                                                    },
+                                                },
+                                                false,
+                                                () => this.stopDevice(device),
+                                            );
+                                        }
+
+                                        this.setOrUpdateObject(
+                                            `${devId}.Player.playerName`,
+                                            { common: { type: 'string', role: 'media.player.name', def: '' } },
+                                            device._name,
+                                        );
+                                        this.setOrUpdateObject(
+                                            `${devId}.Player.playerType`,
+                                            { common: { type: 'string', role: 'media.player.type', def: '' } },
+                                            device.deviceTypeDetails?.name ?? 'Unknown',
+                                        );
+                                        this.setOrUpdateObject(
+                                            `${devId}.Player.reachable`,
+                                            { common: { type: 'boolean', role: 'indicator.reachable' } },
+                                            !!device.online,
+                                        );
+
                                         if (device.capabilities.includes('VOLUME_SETTING')) {
                                             this.setOrUpdateObject(`${devId}.Player.muted`, {
                                                 common: {
@@ -3883,6 +3937,22 @@ class Alexa2Adapter extends utils.Adapter {
                                                     ),
                                                 );
                                             }
+                                            // The type-detector expects a number for the repeat mode, Amazon has on and off only
+                                            this.setOrUpdateObject(
+                                                `${devId}.Player.controlRepeatMode`,
+                                                {
+                                                    common: {
+                                                        type: 'number',
+                                                        role: 'media.mode.repeat',
+                                                        min: 0,
+                                                        max: 2,
+                                                        states: { 0: 'off', 1: 'all', 2: 'one' },
+                                                        def: 0,
+                                                    },
+                                                },
+                                                undefined,
+                                                (value: number) => this.alexa.sendCommand(device, 'repeat', value > 0),
+                                            );
                                             this.setOrUpdateObject(`${devId}.Music-Provider`, { type: 'channel' });
                                             // musicProviders is an array, iterated with for...in as before
                                             // (undefined iterates nothing)
@@ -4144,6 +4214,10 @@ class Alexa2Adapter extends utils.Adapter {
                                                         });
                                                         return;
                                                     }
+                                                    if (command === 'deviceStop') {
+                                                        this.stopDevice(device);
+                                                        return;
+                                                    }
                                                     const commandsToExecute: SequenceCommandEntry[] = [];
                                                     const speakVolumeCommands: SequenceCommandEntry[] = [];
                                                     const speakVolumeResetCommands: SequenceCommandEntry[] = [];
@@ -4166,7 +4240,6 @@ class Alexa2Adapter extends utils.Adapter {
                                                             }
 
                                                             if (
-                                                                command === 'deviceStop' ||
                                                                 command === 'textCommand' ||
                                                                 command.startsWith('skill')
                                                             ) {
@@ -4227,7 +4300,7 @@ class Alexa2Adapter extends utils.Adapter {
                                                             if (!commandsToExecute.length) {
                                                                 return;
                                                             }
-                                                            if (command === 'deviceStop' || command === 'textCommand') {
+                                                            if (command === 'textCommand') {
                                                                 this.alexa.sendMultiSequenceCommand(
                                                                     device.serialNumber,
                                                                     commandsToExecute,
@@ -6732,6 +6805,7 @@ class Alexa2Adapter extends utils.Adapter {
                     }
                     if (playerData.controlRepeat !== null) {
                         void this.setState(`${devId}.Player.controlRepeat`, playerData.controlRepeat, true);
+                        void this.setState(`${devId}.Player.controlRepeatMode`, playerData.controlRepeat ? 1 : 0, true);
                     }
 
                     //let muted = res.playerInfo.volume.muted;
@@ -7592,7 +7666,11 @@ class Alexa2Adapter extends utils.Adapter {
             }
 
             const devId = `Echo-Devices.${device.serialNumber}`;
-            void this.setState(`${devId}.online`, data.connectionState === 'ONLINE', true);
+            const online = data.connectionState === 'ONLINE';
+            void this.setState(`${devId}.online`, online, true);
+            if (this.adapterObjects[`${devId}.Player.reachable`]) {
+                void this.setState(`${devId}.Player.reachable`, online, true);
+            }
         });
 
         this.alexa.on('ws-bluetooth-state-change', (data: WsBluetoothStateChangePayload) => {
