@@ -505,7 +505,8 @@ To correct the regional endpoints, go to `Instances > alexa2.x > Settings > Cook
 If you region is not present, and you find out the value, do not hesitate to enrich this documentation with your findings.
 
 ## Changelog
-### 3.29.0 (2026-12-13)
+
+### **WORK IN PROGRESS**
 * (@Apollon77, @reloxx13, @fkhr79) Optimize cookie, login and cookie refresh handling
 * (@GermanBluefox, @Apollon77) Fix lost push updates, e.g. for player state and media
 * (@Apollon77) Detect a lost push connection and reconnect, and retry when the first push connection fails
