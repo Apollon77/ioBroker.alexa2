@@ -1,5 +1,5 @@
 import type AlexaRemote from 'alexa-remote2';
-import type { MultiSequenceCommand, Serial, SequenceType } from 'alexa-remote2';
+import type { MultiSequenceCommand, Serial, SerialOrName, SerialOrNameOrArray, SequenceType } from 'alexa-remote2';
 
 /** Private key data of the registered "app device", stored in native.macDms */
 export interface MacDms {
@@ -142,12 +142,13 @@ export interface SentryLike {
     captureMessage(message: string, level?: string): void;
 }
 
-/** alexa-remote2 instance incl. members it has, but does not declare in its typings */
-export type AlexaRemoteInstance = AlexaRemote & {
-    ownerCustomerId: string;
-    commsId?: string;
-    _options: Record<string, any>;
-};
+/** alexa-remote2 instance as used after init(): the owner is known, and the calls accept the types of the adapter */
+export type AlexaRemoteInstance = AlexaRemote &
+    AlexaRemoteCalls & {
+        ownerCustomerId: string;
+        commsId?: string;
+        _options: Record<string, any>;
+    };
 
 /** Payload of the "sendSequenceCommand" message (sendTo) */
 export interface SequenceCommandMessage {
@@ -293,27 +294,6 @@ export interface ShBehaviourEntity {
 }
 
 /**
- * alexa-remote2 smart home methods as they are implemented and called by this adapter. The typings of
- * alexa-remote2 declare callback and entityType as mandatory and parameters as string[], which is not correct.
- */
-export interface ShAlexaRemoteApi {
-    executeSmarthomeDeviceAction(
-        entityIds: string | string[],
-        parameters: ShControlParameters,
-        callback: AlexaCallback,
-    ): void;
-    executeSmarthomeDeviceAction(
-        entityIds: string | string[],
-        parameters: ShControlParameters,
-        entityType: 'APPLIANCE' | 'GROUP',
-        callback: AlexaCallback,
-    ): void;
-    setEnablementForSmarthomeDevice(smarthomeDevice: string, enabled: boolean, callback?: AlexaCallback): void;
-    deleteSmarthomeDevice(smarthomeDevice: string, callback?: AlexaCallback): void;
-    deleteSmarthomeGroup(smarthomeGroup: string, callback?: AlexaCallback): void;
-}
-
-/**
  * Notification sound as returned by device.getNotificationSounds() (fields used in createStatesForDevice() are
  * required here). Assignable to NotificationSoundDefinition (type of device.alarmNotificationSounds).
  */
@@ -389,10 +369,7 @@ export interface SequenceCommandNode {
     device?: string;
 }
 
-/**
- * Group of sequence command nodes as built by the adapter.
- * Note: the alexa-remote2 typings name this field `sequencetype`, the library (and the adapter) use `sequenceType`.
- */
+/** Group of sequence command nodes as built by the adapter */
 export interface SequenceCommandGroup {
     sequenceType: 'SerialNode' | 'ParallelNode';
     nodes: SequenceCommandEntry[];
@@ -404,51 +381,33 @@ export type SequenceCommandEntry = SequenceCommandNode | SequenceCommandGroup;
 export type MultiroomCommandCallback = (iteratorDevice: AlexaDevice, nextCallback?: () => void) => void;
 
 /**
- * Signatures of alexa-remote2 methods as the adapter calls them.
- * The library typings require callbacks that are optional in the implementation, restrict commands to string unions
- * the adapter does not use (FireTV/skill/sound commands are passed dynamically), and know neither the `filter`
- * option of getCustomerHistoryRecords() nor routine objects for executeAutomationRoutine().
- * Callbacks are intentionally NOT added at the call sites, because e.g. sendCommand('volume') calls the callback
- * without checking it.
+ * Additional signatures of alexa-remote2 methods, as the adapter calls them: command names and list values arrive as
+ * plain `string` / `unknown`, playMusicProvider() gets `null` for an unknown device.
+ * The library typings use `export =`, so they cannot be extended with `declare module`.
  */
-declare module 'alexa-remote2' {
-    // `export default` is required: a plain `interface AlexaRemote` does NOT merge with the default exported class
-    export default interface AlexaRemote {
-        getCustomerHistoryRecords(
-            options: { maxRecordSize?: number; filter?: boolean; startTime?: number; endTime?: number },
-            callback: AlexaCallback,
-        ): void;
-        sendCommand(serialOrName: SerialOrName, command: string, value: unknown, callback?: AlexaCallback): void;
-        sendSequenceCommand(
-            serialOrName: SerialOrNameOrArray,
-            command: string,
-            value: unknown,
-            overrideCustomerId?: string | AlexaCallback,
-            callback?: AlexaCallback,
-        ): void;
-        sendMultiSequenceCommand(
-            serialOrName: SerialOrNameOrArray,
-            commands: SequenceCommandEntry[],
-            sequenceType?: 'SerialNode' | 'ParallelNode' | null,
-            overrideCustomerId?: string,
-            callback?: AlexaCallback,
-        ): void;
-        executeAutomationRoutine(serialOrName: SerialOrName, routine: AmazonJson, callback?: AlexaCallback): void;
-        playMusicProvider(
-            serialOrName: SerialOrName | null,
-            providerId: string,
-            searchPhrase: string,
-            callback?: AlexaCallback,
-        ): void;
-        getListItems(listId: string, callback: AlexaCallback): void;
-        addListItem(listId: string, options: Record<string, unknown>): void;
-        updateListItem(listId: string, listItemId: string, options: Record<string, unknown>): void;
-        deleteListItem(listId: string, listItemId: string, options: Record<string, unknown>): void;
-        getAutomationRoutines(callback: AlexaCallback): void;
-        getConversations(callback: AlexaCallback): void;
-        /** The typings miss the 2nd parameter lastMessageId */
-        deleteConversation(conversationId: string, lastMessageId: number | undefined, callback: AlexaCallback): void;
-    }
+interface AlexaRemoteCalls {
+    sendCommand(serialOrName: SerialOrName, command: string, value: unknown, callback?: AlexaCallback): void;
+    sendSequenceCommand(
+        serialOrName: SerialOrNameOrArray,
+        command: string,
+        value: unknown,
+        overrideCustomerId?: string | AlexaCallback,
+        callback?: AlexaCallback,
+    ): void;
+    sendMultiSequenceCommand(
+        serialOrName: SerialOrNameOrArray,
+        commands: SequenceCommandEntry[],
+        sequenceType?: 'SerialNode' | 'ParallelNode' | null,
+        overrideCustomerId?: string,
+        callback?: AlexaCallback,
+    ): void;
+    playMusicProvider(
+        serialOrName: SerialOrName | null,
+        providerId: string,
+        searchPhrase: string,
+        callback?: AlexaCallback,
+    ): void;
+    addListItem(listId: string, options: Record<string, unknown>): void;
 }
 
 /** Notification sound as returned by getNotificationSounds() (music entries additionally have origId) */
@@ -552,10 +511,7 @@ export interface DeviceNotificationState {
     volumeLevel?: number;
 }
 
-/**
- * alexa-remote2 declares createNotificationObject() with a status of type 'ON' | 'OFF', a sound id string and without
- * the 7th parameter "recurring". The implementation accepts a boolean status, a sound object and the recurrence.
- */
+/** createNotificationObject() with the sound and recurrence types of the adapter, which are wider than the library's */
 export interface AlexaNotificationFactory {
     createNotificationObject(
         serialOrName: string | AlexaDevice,
@@ -779,6 +735,12 @@ export interface WsMediaChangePayload extends WsDevicePayload {
 export interface WsVolumeChangePayload extends WsDevicePayload {
     isMuted: boolean | null;
     volume: number;
+}
+
+/** Payload of the alexa-remote2 event ws-dnd-state-change */
+export interface WsDndStateChangePayload {
+    deviceSerialNumber?: string;
+    enabled: boolean;
 }
 
 /** Payload of the alexa-remote2 event ws-content-focus-change */
