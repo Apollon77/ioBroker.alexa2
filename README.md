@@ -510,11 +510,12 @@ If your region is not present, and you find out the value, do not hesitate to en
 ## Changelog
 
 ### **WORK IN PROGRESS**
-* (@GermanBluefox) Breaking change: Node.js >= 22.19.0, js-controller >= 6.0.11 and admin >= 7.0.0 are required now
+* (@GermanBluefox) Breaking change: Node.js >= 22.19.0, js-controller >= 6.0.11 and admin >= 8.0.1 are required now
 * (@GermanBluefox) The adapter was refactored to TypeScript
 * (@GermanBluefox) The configuration dialog was migrated to JsonConfig
 * (@GermanBluefox) Added the message `help`: a description of all messages and the most important states for AI agents and script authors
 * (@GermanBluefox) Added the device manager: every Echo shows its status, "do not disturb", announcements, voice commands, alarms and its voice history; every Echo and multiroom group has a player card with cover, title, play/pause, previous/next, volume, shuffle and repeat. The devices are also shown in the tab "Devices" of the instance settings
+* (@Apollon77) Fixed `Commands.speak` and `Commands.announcement` with a volume: the volume now also works for texts with line breaks and for all members of a multiroom group
 
 ### 3.29.0 (2026-12-13)
 * (@Apollon77, @reloxx13, @fkhr79) Optimize cookie, login and cookie refresh handling

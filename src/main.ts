@@ -19,6 +19,7 @@ import {
 import { AlexaDeviceManagement, type DmEchoDevice, type DmHistoryEntry } from './lib/deviceManagement';
 import { getHelpText, HELP_COMMANDS } from './lib/help';
 import * as shObjects from './lib/smarthomedevices';
+import { parseSpeakText } from './lib/speakText';
 import { getStatusInfoText } from './lib/statusTexts';
 import type {
     AdapterObjectDefinition,
@@ -181,8 +182,9 @@ class Alexa2Adapter extends utils.Adapter {
     private deviceManagement: AlexaDeviceManagement | null = null;
     /** serialNumber -> voice history for the device manager, the newest entry first */
     private deviceHistory: Record<string, DmHistoryEntry[]> = {};
-    /** When the device manager asked Amazon for the voice history the last time */
+    /** When Amazon delivered the voice history for the device manager the last time */
     private deviceHistoryFetchedAt = 0;
+    private deviceHistoryRequest: Promise<boolean> | null = null;
 
     public constructor(options: Partial<utils.AdapterOptions> = {}) {
         super({ ...options, name: 'alexa2' });
@@ -3341,13 +3343,18 @@ class Alexa2Adapter extends utils.Adapter {
             return;
         }
         const summary: string = o.description?.summary || '';
+        if (!summary) {
+            return;
+        }
         let answer: string = o.alexaResponse || '';
         const best = o.domainAttributes?.nBestList?.[0];
         if (!answer && best) {
             answer = best.answerText || best.text || '';
         }
         const list = (this.deviceHistory[serialNumber] ||= []);
-        if (list.some(entry => entry.ts === ts && entry.summary === summary)) {
+        const known = list.find(entry => entry.ts === ts);
+        if (known) {
+            known.answer ||= answer;
             return;
         }
         list.push({ ts, summary, answer });
@@ -3358,33 +3365,40 @@ class Alexa2Adapter extends utils.Adapter {
     }
 
     /**
-     * The voice history of a device for the device manager. The entries of the last 24 hours are fetched from
-     * Amazon, at most every 30 seconds, and kept together with those that arrived since the start.
+     * The voice history of a device for the device manager: the last entries of the account from Amazon, together with
+     * those that arrived since the start. Parallel calls share one request.
      *
      * @param serialNumber serial number of the device
      */
-    private async deviceManagerHistory(serialNumber: string): Promise<DmHistoryEntry[]> {
-        if (!this.initDone) {
-            return [];
-        }
-        if (Date.now() - this.deviceHistoryFetchedAt > DEVICE_HISTORY_FETCH_INTERVAL) {
-            this.deviceHistoryFetchedAt = Date.now();
-            const records = await new Promise<AmazonJson[]>(resolve => {
-                // the details must not wait forever for Amazon. A later second resolve() is ignored
-                const timeout = this.setTimeout(() => resolve([]), DEVICE_HISTORY_FETCH_TIMEOUT);
-                this.alexa.getCustomerHistoryRecords({ maxRecordSize: 50, filter: true }, (err, res) => {
-                    this.clearTimeout(timeout);
-                    if (err) {
-                        this.log.debug(`Cannot read the voice history: ${err.message}`);
-                    }
-                    resolve(!err && Array.isArray(res) ? (res as AmazonJson[]) : []);
-                });
+    private async deviceManagerHistory(
+        serialNumber: string,
+    ): Promise<{ entries: DmHistoryEntry[]; incomplete: boolean }> {
+        let incomplete = !this.initDone;
+        if (this.initDone && Date.now() - this.deviceHistoryFetchedAt > DEVICE_HISTORY_FETCH_INTERVAL) {
+            this.deviceHistoryRequest ??= this.fetchDeviceHistory().finally(() => (this.deviceHistoryRequest = null));
+            let timeout: ioBroker.Timeout | undefined;
+            const timedOut = new Promise<boolean>(resolve => {
+                timeout = this.setTimeout(() => resolve(false), DEVICE_HISTORY_FETCH_TIMEOUT);
             });
-            if (!this.stopped) {
-                records.forEach(record => this.rememberHistory(record));
-            }
+            incomplete = !(await Promise.race([this.deviceHistoryRequest, timedOut]));
+            this.clearTimeout(timeout);
         }
-        return this.deviceHistory[serialNumber] || [];
+        return { entries: this.deviceHistory[serialNumber] || [], incomplete };
+    }
+
+    /** Resolves to false when Amazon did not deliver the voice history */
+    private fetchDeviceHistory(): Promise<boolean> {
+        return new Promise<boolean>(resolve => {
+            this.alexa.getCustomerHistoryRecords({ filter: true }, (err, res) => {
+                if (err || !Array.isArray(res)) {
+                    this.log.debug(`Cannot read the voice history: ${err ? err.message : 'no data'}`);
+                    return resolve(false);
+                }
+                this.deviceHistoryFetchedAt = Date.now();
+                (res as AmazonJson[]).forEach(record => this.rememberHistory(record));
+                resolve(true);
+            });
+        });
     }
 
     /** The Echo devices and multiroom groups for the device manager: those, which have objects */
@@ -4259,9 +4273,7 @@ class Alexa2Adapter extends utils.Adapter {
                                                 if (!value) {
                                                     return;
                                                 }
-                                                // the original reassigned `value` in the iterator below,
-                                                // a string typed local variable is used for that now
-                                                let speakText: string = value;
+                                                const { volume: textVolume, text: speakText } = parseSpeakText(value);
 
                                                 const speakVolumeCommands: SequenceCommandEntry[] = [];
                                                 const speakCommands: SequenceCommandEntry[] = [];
@@ -4270,20 +4282,7 @@ class Alexa2Adapter extends utils.Adapter {
                                                 this.iterateMultiroom(
                                                     device,
                                                     (iteratorDevice, nextCallback) => {
-                                                        let valueArr = speakText.match(
-                                                            /^(([^;0-9]+);)?(([0-9]{1,3});)?(.+)$/,
-                                                        ) as string[] | null;
-                                                        if (!valueArr) {
-                                                            valueArr = [];
-                                                        }
-                                                        // NOTE: the volume from the text is a string, the one of
-                                                        // the device a number - kept as before
-                                                        const speakVolume: string | number | undefined =
-                                                            valueArr[4] || iteratorDevice.speakVolume;
-                                                        speakText = valueArr[5] || speakText;
-                                                        if (!valueArr[4] && valueArr[1]) {
-                                                            speakText = valueArr[1] + speakText;
-                                                        }
+                                                        const speakVolume = textVolume ?? iteratorDevice.speakVolume;
                                                         this.getState(
                                                             `Echo-Devices.${iteratorDevice.serialNumber}.Player.volume`,
                                                             (err, state) => {
@@ -4298,8 +4297,8 @@ class Alexa2Adapter extends utils.Adapter {
                                                                 }
                                                                 if (
                                                                     speakVolume &&
-                                                                    (speakVolume as number) > 0 &&
-                                                                    speakVolume !== speakVolumeReset
+                                                                    speakVolume > 0 &&
+                                                                    (textVolume || speakVolume !== speakVolumeReset)
                                                                 ) {
                                                                     speakVolumeCommands.push({
                                                                         command: 'volume',
@@ -4326,10 +4325,10 @@ class Alexa2Adapter extends utils.Adapter {
                                                                 });
                                                                 if (
                                                                     speakVolume &&
-                                                                    (speakVolume as number) > 0 &&
+                                                                    speakVolume > 0 &&
                                                                     speakVolumeReset &&
                                                                     speakVolumeReset > 0 &&
-                                                                    speakVolume !== speakVolumeReset
+                                                                    (textVolume || speakVolume !== speakVolumeReset)
                                                                 ) {
                                                                     speakVolumeResetCommands.push({
                                                                         command: 'volume',
@@ -4382,9 +4381,8 @@ class Alexa2Adapter extends utils.Adapter {
                                                 if (!value) {
                                                     return;
                                                 }
-                                                // the original reassigned `value` in the iterator below,
-                                                // a string typed local variable is used for that now
-                                                let announceText: string = value;
+                                                const { volume: textVolume, text: announceText } =
+                                                    parseSpeakText(value);
 
                                                 const speakVolumeCommands: SequenceCommandEntry[] = [];
                                                 const speakVolumeResetCommands: SequenceCommandEntry[] = [];
@@ -4393,20 +4391,7 @@ class Alexa2Adapter extends utils.Adapter {
                                                 this.iterateMultiroom(
                                                     device,
                                                     (iteratorDevice, nextCallback) => {
-                                                        let valueArr = announceText.match(
-                                                            /^(([^;0-9]+);)?(([0-9]{1,3});)?(.+)$/,
-                                                        ) as string[] | null;
-                                                        if (!valueArr) {
-                                                            valueArr = [];
-                                                        }
-                                                        // NOTE: the volume from the text is a string, the one of
-                                                        // the device a number - kept as before
-                                                        const speakVolume: string | number | undefined =
-                                                            valueArr[4] || iteratorDevice.speakVolume;
-                                                        announceText = valueArr[5] || announceText;
-                                                        if (!valueArr[4] && valueArr[1]) {
-                                                            announceText = valueArr[1] + announceText;
-                                                        }
+                                                        const speakVolume = textVolume ?? iteratorDevice.speakVolume;
                                                         this.getState(
                                                             `Echo-Devices.${iteratorDevice.serialNumber}.Player.volume`,
                                                             (err, state) => {
@@ -4421,8 +4406,8 @@ class Alexa2Adapter extends utils.Adapter {
                                                                 }
                                                                 if (
                                                                     speakVolume &&
-                                                                    (speakVolume as number) > 0 &&
-                                                                    speakVolume !== speakVolumeReset
+                                                                    speakVolume > 0 &&
+                                                                    (textVolume || speakVolume !== speakVolumeReset)
                                                                 ) {
                                                                     speakVolumeCommands.push({
                                                                         command: 'volume',
@@ -4435,10 +4420,10 @@ class Alexa2Adapter extends utils.Adapter {
                                                                 }
                                                                 if (
                                                                     speakVolume &&
-                                                                    (speakVolume as number) > 0 &&
+                                                                    speakVolume > 0 &&
                                                                     speakVolumeReset &&
                                                                     speakVolumeReset > 0 &&
-                                                                    speakVolume !== speakVolumeReset
+                                                                    (textVolume || speakVolume !== speakVolumeReset)
                                                                 ) {
                                                                     speakVolumeResetCommands.push({
                                                                         command: 'volume',

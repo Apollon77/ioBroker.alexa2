@@ -19,7 +19,7 @@
 
         "sourceMap": true,
         "inlineSourceMap": false,
-        "types": ["@iobroker/types", "node"]
+        "types": ["@iobroker/types", "node", "mocha"]
     },
     "include": ["src/**/*.ts"],
     "exclude": ["build/**", "node_modules/**"]

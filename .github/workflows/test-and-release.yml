@@ -37,6 +37,7 @@ jobs:
           node-version: 24.x
           type-checking: true
           lint: true
+          test-command: 'npm test'
 
   # Runs adapter tests on all supported node versions and OSes
   adapter-tests:

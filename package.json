@@ -47,8 +47,10 @@
     "@iobroker/testing": "^6.2.2",
     "@iobroker/types": "^7.2.3",
     "@tsconfig/node22": "^22.0.6",
+    "@types/mocha": "^10.0.10",
     "@types/node": "^22.20.4",
     "rimraf": "^6.1.3",
+    "ts-node": "^10.9.2",
     "typescript": "~6.0.3"
   },
   "main": "build/main.js",
@@ -64,9 +66,10 @@
     "watch": "build-adapter ts --watch",
     "check": "tsc --noEmit",
     "lint": "eslint -c eslint.config.mjs .",
+    "test:ts": "mocha --config test/mocharc.custom.json \"src/**/*.test.ts\"",
     "test:package": "mocha test/packageFiles --exit",
     "test:integration": "mocha test/integrationAdapter --exit",
-    "test": "npm run test:package",
+    "test": "npm run test:ts && npm run test:package",
     "translate": "translate-adapter",
     "dev-server": "dev-server",
     "release": "release-script"
