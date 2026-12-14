@@ -527,7 +527,7 @@ If your region is not present, and you find out the value, do not hesitate to en
 * (@Apollon77) Fixed the deletion of existing objects (e.g. `Lists.*`) at the start of the adapter when the objects database is slow, for example after a reboot of the host
 * (@Apollon77) Updated alexa-remote2 to 9.0. A recurring alarm stays recurring when its time, date or sound is changed or when it is switched on
 * (@Apollon77) `Commands.doNotDisturb` is now updated by push when "Do not Disturb" is changed in the Alexa app or by voice
-* (@Apollon77) Added the device types Amazon Ember Mini-LED TV and Samsung TV 2020-Q (Q90)
+* (@Apollon77) Added the device types Amazon Ember Mini-LED TV, Samsung TV 2020-Q (Q90) and Echo Dot Max
 * (@Apollon77) `Player.mediaLengthStr` contains the length of the title and not the remaining time. The remaining time is in `Player.mediaRemainingStr`
 * (@Apollon77) Fixed `Commands.speak` and `Commands.announcement` with a volume: the volume now also works for texts with line breaks and for all members of a multiroom group
 
