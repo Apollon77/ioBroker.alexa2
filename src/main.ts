@@ -4298,7 +4298,7 @@ class Alexa2Adapter extends utils.Adapter {
                                         }
                                         this.setOrUpdateObject(
                                             `${devId}.Commands.speak`,
-                                            { common: { role: 'media.tts', def: '' } },
+                                            { common: { role: 'media.tts', def: '', read: false } },
                                             '',
                                             (value: ioBroker.StateValue) => {
                                                 if (typeof value !== 'string') {
