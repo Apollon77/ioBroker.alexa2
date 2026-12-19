@@ -18,16 +18,24 @@ describe('constants', () => {
         ['ALL_DEVICES_COMMANDS', ALL_DEVICES_COMMANDS],
     ];
 
+    // shuffle and repeat show the current mode, everything else is write-only
+    const showsMode = (def: ControlDefinition): boolean => !!def.common.role?.startsWith('media.mode.');
+
     for (const [name, controls] of controlGroups) {
-        it(`marks every entry in ${name} as write-only (read: false, write !== false)`, () => {
+        it(`marks the triggers in ${name} as write-only and its modes as readable`, () => {
             const entries = Object.entries(controls);
             ok(entries.length > 0);
             for (const [key, def] of entries) {
-                strictEqual(def.common.read, false, `${name}.${key}.common.read`);
+                strictEqual(def.common.read, showsMode(def), `${name}.${key}.common.read`);
                 notStrictEqual(def.common.write, false, `${name}.${key}.common.write`);
             }
         });
     }
+
+    it('keeps shuffle and repeat readable', () => {
+        strictEqual(MUSIC_CONTROLS.controlShuffle.common.read, true);
+        strictEqual(MUSIC_CONTROLS.controlRepeat.common.read, true);
+    });
 
     describe('LIST_ITEMS_OBJECTS', () => {
         it('marks #delete as write-only (read: false, write !== false)', () => {

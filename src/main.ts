@@ -4752,23 +4752,33 @@ class Alexa2Adapter extends utils.Adapter {
                                                 AmazonJson
                                             >;
                                             for (const i of Object.keys(automationRoutines)) {
+                                                const routineId = `${devId}.Routines.${automationRoutines[i].friendlyAutomationId}`;
+                                                const routine = automationRoutines[i];
                                                 this.setOrUpdateObject(
-                                                    `${devId}.Routines.${automationRoutines[i].friendlyAutomationId}`,
+                                                    routineId,
                                                     {
                                                         common: {
                                                             type: 'boolean',
                                                             role: 'indicator',
-                                                            read: false,
+                                                            read: true,
                                                             write: true,
-                                                            name: automationRoutines[i].friendlyName,
+                                                            name: routine.friendlyName,
                                                         },
                                                     },
                                                     false,
-                                                    this.alexa.executeAutomationRoutine.bind(
-                                                        this.alexa,
-                                                        device,
-                                                        automationRoutines[i],
-                                                    ),
+                                                    (value: ioBroker.StateValue) =>
+                                                        this.alexa.executeAutomationRoutine(device, routine, err => {
+                                                            if (this.stopped) {
+                                                                return;
+                                                            }
+                                                            if (err) {
+                                                                this.log.warn(
+                                                                    `Routine "${routine.friendlyName}" could not be started: ${err.message}`,
+                                                                );
+                                                                return;
+                                                            }
+                                                            void this.setState(routineId, value, true);
+                                                        }),
                                                 );
                                                 if (automationRoutines[i].utteranceWords) {
                                                     // NOTE: throws (as before) if routineTriggerUtterances

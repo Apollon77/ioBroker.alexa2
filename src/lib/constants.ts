@@ -37,12 +37,12 @@ export const MUSIC_CONTROLS: Record<string, ControlDefinition> = {
     controlShuffle: {
         command: 'shuffle',
         val: false,
-        common: { type: 'boolean', read: false, write: true, role: 'media.mode.shuffle' },
+        common: { type: 'boolean', read: true, write: true, role: 'media.mode.shuffle' },
     },
     controlRepeat: {
         command: 'repeat',
         val: false,
-        common: { type: 'boolean', read: false, write: true, role: 'media.mode.repeat' },
+        common: { type: 'boolean', read: true, write: true, role: 'media.mode.repeat' },
     },
 };
 
