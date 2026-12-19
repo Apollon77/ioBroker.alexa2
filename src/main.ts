@@ -3209,6 +3209,17 @@ class Alexa2Adapter extends utils.Adapter {
         });
     }
 
+    /** Switches shuffle and confirms it: the player data of some providers (Spotify) lack the shuffle mode */
+    private setShuffle(device: AlexaDevice, shuffle: boolean): void {
+        this.alexa.sendCommand(device, 'shuffle', shuffle, err => {
+            if (err) {
+                this.log.warn(`${device.serialNumber} Error setting shuffle: ${err.message}`);
+                return;
+            }
+            void this.setState(`Echo-Devices.${device.serialNumber}.Player.controlShuffle`, shuffle, true);
+        });
+    }
+
     private scheduleHistoryUpdate(delay?: number): void {
         if (delay === undefined) {
             // NOTE: checks updateStateInterval and not updateHistoryInterval - kept as before
@@ -3917,11 +3928,13 @@ class Alexa2Adapter extends utils.Adapter {
                                                     obj.val,
                                                     c === 'controlRepeat'
                                                         ? (value: boolean) => this.setRepeat(device, value)
-                                                        : this.alexa.sendCommand.bind(
-                                                              this.alexa,
-                                                              device,
-                                                              obj.command as string,
-                                                          ),
+                                                        : c === 'controlShuffle'
+                                                          ? (value: boolean) => this.setShuffle(device, value)
+                                                          : this.alexa.sendCommand.bind(
+                                                                this.alexa,
+                                                                device,
+                                                                obj.command as string,
+                                                            ),
                                                 );
                                             }
                                             // The type-detector expects a number for the repeat mode, Amazon has on and off only
