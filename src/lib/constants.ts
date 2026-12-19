@@ -62,7 +62,7 @@ export const LIST_OBJECTS: Record<string, ListStateDefinition> = {
 };
 
 export const LIST_ITEMS_OBJECTS: Record<string, ListStateDefinition> = {
-    '#delete': { type: 'boolean', role: 'button' },
+    '#delete': { type: 'boolean', role: 'button', read: false },
     completed: { type: 'boolean', role: 'indicator', write: true },
     createdDateTime: { type: 'number', role: 'date' },
     customerId: { type: 'string', role: 'text' },

@@ -3954,6 +3954,7 @@ class Alexa2Adapter extends utils.Adapter {
                                                             type: 'string',
                                                             role: 'text',
                                                             def: '',
+                                                            read: false,
                                                         },
                                                     },
                                                     '',
@@ -3968,6 +3969,7 @@ class Alexa2Adapter extends utils.Adapter {
                                                             type: 'string',
                                                             role: 'text',
                                                             def: '',
+                                                            read: false,
                                                         },
                                                     },
                                                     '',
@@ -4406,7 +4408,7 @@ class Alexa2Adapter extends utils.Adapter {
                                         );
                                         this.setOrUpdateObject(
                                             `${devId}.Commands.announcement`,
-                                            { common: { role: 'media.tts', def: '' } },
+                                            { common: { role: 'media.tts', def: '', read: false } },
                                             '',
                                             (value: ioBroker.StateValue) => {
                                                 if (typeof value !== 'string') {
@@ -4532,7 +4534,7 @@ class Alexa2Adapter extends utils.Adapter {
                                         );
                                         this.setOrUpdateObject(
                                             `${devId}.Commands.ssml`,
-                                            { common: { role: 'media.tts', def: '' } },
+                                            { common: { role: 'media.tts', def: '', read: false } },
                                             '',
                                             (value: ioBroker.StateValue) => {
                                                 if (typeof value !== 'string') {
@@ -4730,7 +4732,7 @@ class Alexa2Adapter extends utils.Adapter {
                                                         common: {
                                                             type: 'boolean',
                                                             role: 'indicator',
-                                                            read: true,
+                                                            read: false,
                                                             write: true,
                                                             name: automationRoutines[i].friendlyName,
                                                         },
@@ -5389,7 +5391,7 @@ class Alexa2Adapter extends utils.Adapter {
                 this.setOrUpdateObject(`${devId}.Reminder`, { type: 'device' });
                 this.setOrUpdateObject(
                     `${devId}.Reminder.New`,
-                    { common: { type: 'mixed', role: 'state', name: 'Add new Reminder' } },
+                    { common: { type: 'mixed', role: 'state', read: false, name: 'Add new Reminder' } },
                     '',
                     (value: ioBroker.StateValue) => {
                         if (typeof value !== 'string') {
@@ -5475,7 +5477,7 @@ class Alexa2Adapter extends utils.Adapter {
                 this.setOrUpdateObject(`${devId}.Alarm`, { type: 'device' });
                 this.setOrUpdateObject(
                     `${devId}.Alarm.New`,
-                    { common: { type: 'mixed', role: 'state', name: 'Add new Alarm' } },
+                    { common: { type: 'mixed', role: 'state', read: false, name: 'Add new Alarm' } },
                     '',
                     (value: ioBroker.StateValue) => {
                         if (typeof value !== 'string') {
@@ -7273,7 +7275,7 @@ class Alexa2Adapter extends utils.Adapter {
 
                         this.setOrUpdateObject(
                             `Contacts.${contactId}.textMessage`,
-                            { common: { role: 'text', def: '' } },
+                            { common: { role: 'text', def: '', read: false } },
                             '',
                             (value: ioBroker.StateValue) => {
                                 if (value === '') {

@@ -530,7 +530,7 @@ If your region is not present, and you find out the value, do not hesitate to en
 * (@Apollon77) Added the device types Amazon Ember Mini-LED TV, Samsung TV 2020-Q (Q90) and Echo Dot Max
 * (@Apollon77) `Player.mediaLengthStr` contains the length of the title and not the remaining time. The remaining time is in `Player.mediaRemainingStr`
 * (@Apollon77) Fixed `Commands.speak` and `Commands.announcement` with a volume: the volume now also works for texts with line breaks and for all members of a multiroom group
-* (@reloxx13) Marked `Commands.speak` as a write-only trigger so ioBroker Health no longer reports spoken messages as unconfirmed commands
+* (@reloxx13) Marked write-only command/trigger states (`Commands.speak`, `Commands.announcement`, `Commands.ssml`, `Music-Provider.<provider>` / `<provider>-Playlist`, `Routines.*`, `Reminder.New`, `Alarm.New`, `Contacts.*.textMessage`, and list item `#delete`) as `read: false` so ioBroker Health no longer reports them as unconfirmed commands
 
 ### 3.29.0 (2026-12-13)
 * (@Apollon77, @reloxx13, @fkhr79) Optimize cookie, login and cookie refresh handling
