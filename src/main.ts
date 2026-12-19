@@ -6051,6 +6051,13 @@ class Alexa2Adapter extends utils.Adapter {
                             },
                             soundId,
                             (value: ioBroker.StateValue) => {
+                                // NOTE: alarmNotificationSounds is not checked for existence (as before)
+                                const soundData = device.alarmNotificationSounds!.find(s => s.id === value);
+                                if (!soundData) {
+                                    this.log.error(`Cannot find sound ${value}`);
+                                    this.restoreConfirmedValue(`${notiId}.sound`);
+                                    return;
+                                }
                                 // getNotifications(callback) is the same as getNotifications(true, callback)
                                 this.alexa.getNotifications(true, (err, res) => {
                                     const notificationsResponse = res as NotificationsResponse | undefined;
@@ -6072,19 +6079,6 @@ class Alexa2Adapter extends utils.Adapter {
                                             return;
                                         }
 
-                                        let soundData: NotificationSoundDefinition | null = null;
-                                        // NOTE: alarmNotificationSounds is not checked for existence (as before)
-                                        for (const s of device.alarmNotificationSounds!) {
-                                            if (s.id === value) {
-                                                soundData = s;
-                                                break;
-                                            }
-                                        }
-                                        if (!soundData) {
-                                            this.log.error(`Cannot find sound ${value}`);
-                                            this.restoreConfirmedValue(`${notiId}.sound`);
-                                            return;
-                                        }
                                         if (soundData.providerId === 'ECHO') {
                                             notificationData.sound = soundData;
                                             notificationData.musicEntity = null;

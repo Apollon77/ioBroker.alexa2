@@ -6,24 +6,29 @@
  */
 export class ConfirmedValues {
     readonly #values = new Map<string, ioBroker.StateValue>();
+    /** Ids changed or deleted by `update()`: the startup read is older for them */
+    readonly #updated = new Set<string>();
 
     /** Takes a state change: an ack stores the value, a deleted state removes it, a write without ack is ignored */
     update(id: string, state: ioBroker.State | null | undefined): void {
         if (!state) {
             this.#values.delete(id);
+            this.#updated.add(id);
         } else if (state.ack) {
             this.#values.set(id, state.val);
+            this.#updated.add(id);
         }
     }
 
     /**
-     * Takes the stored states read at startup. A value stored by `update()` in the meantime is newer and stays.
+     * Takes the stored states read at startup. A state stored or deleted by `update()` in the meantime is newer: the
+     * startup read does not change it.
      *
      * @param states stored states by id without namespace
      */
     load(states: Record<string, ioBroker.State | null | undefined>): void {
         for (const [id, state] of Object.entries(states)) {
-            if (state?.ack && !this.#values.has(id)) {
+            if (state?.ack && !this.#updated.has(id)) {
                 this.#values.set(id, state.val);
             }
         }

@@ -38,6 +38,13 @@ describe('ConfirmedValues', () => {
         strictEqual(values.get('b'), undefined);
     });
 
+    it('does not bring back a state deleted during the startup read', () => {
+        const values = new ConfirmedValues();
+        values.update('a', null);
+        values.load({ a: state(10, true) });
+        strictEqual(values.get('a'), undefined);
+    });
+
     it('loads only stored values with ack and keeps newer ones', () => {
         const values = new ConfirmedValues();
         values.update('a', state(20, true));
