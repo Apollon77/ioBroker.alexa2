@@ -18,6 +18,7 @@ import {
 } from './lib/constants';
 import { DeviceHistory } from './lib/deviceHistory';
 import { AlexaDeviceManagement, type DmEchoDevice } from './lib/deviceManagement';
+import { DEFAULT_REFRESH_INTERVAL, type HealthFinding, healthFindings } from './lib/health';
 import { getHelpText, HELP_COMMANDS } from './lib/help';
 import * as shObjects from './lib/smarthomedevices';
 import { parseSpeakText } from './lib/speakText';
@@ -116,6 +117,8 @@ class Alexa2Adapter extends utils.Adapter {
     private resolveLoginChecked!: () => void;
     /** Resolved when alexa-remote2 answered the login: proxyUrl is set then if a login is needed */
     private readonly loginChecked = new Promise<void>(resolve => (this.resolveLoginChecked = resolve));
+    /** The cookie has no CSRF token: the adapter waits for new settings. Reported to the system health of admin */
+    private noCsrf = false;
 
     private resetCrashCheckerTimeout: ioBroker.Timeout | null | undefined = null;
     private updateStateTimer: ioBroker.Timeout | null | undefined = null;
@@ -694,7 +697,30 @@ class Alexa2Adapter extends utils.Adapter {
             case 'sendSequenceCommand':
                 this.sendSequenceCommand(msg);
                 break;
+            case 'getHealth':
+                // the system health of admin: from what is known, without asking Amazon
+                if (msg.callback) {
+                    this.sendTo(msg.from, msg.command, this.getHealthFindings(), msg.callback);
+                }
+                break;
         }
+    }
+
+    /** What alexa2 reports to the system health of admin, see lib/health.ts */
+    private getHealthFindings(): HealthFinding[] {
+        const saved = this.config.cookieData;
+        // a renewal that did not change the cookie is only known to alexa-remote2
+        const tokenDate = Math.max(
+            Number(this.alexa?.cookieData?.tokenDate) || 0,
+            (saved && typeof saved === 'object' && Number(saved.tokenDate)) || 0,
+        );
+        const interval: unknown = this.alexa?._options?.cookieRefreshInterval;
+        return healthFindings({
+            proxyUrl: this.proxyUrl,
+            noCsrf: this.noCsrf,
+            tokenDate: tokenDate || undefined,
+            refreshInterval: typeof interval === 'number' ? interval : DEFAULT_REFRESH_INTERVAL,
+        });
     }
 
     /**
@@ -8005,6 +8031,7 @@ class Alexa2Adapter extends utils.Adapter {
                 let restartAdapter = true;
                 if (err.message === 'no csrf found') {
                     this.log.error('Error: no csrf found. Check configuration of cookie');
+                    this.noCsrf = true;
                     restartAdapter = false;
                 }
                 let lines = err.message.split('Please open ');
