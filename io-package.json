@@ -154,7 +154,8 @@
     "supportedMessages": {
       "custom": true,
       "deviceManager": true,
-      "help": true
+      "help": true,
+      "health": true
     },
     "licenseInformation": {
       "license": "MIT",

@@ -43,6 +43,7 @@ The integration test aborts if a js-controller is already running on the machine
 | `src/lib/smarthomedevices.ts` | Smart-Home capability -> state definitions, color tables, `configureCapabilityObject()` |
 | `src/lib/help.ts` | answer of the `help` message — keep in sync with `processMessage()` |
 | `src/lib/statusTexts.ts` | translated status line for the config dialog (`getStatusInfoText` message) |
+| `src/lib/health.ts` | findings for the system health page of admin >= 8.4 (`getHealth` message, `common.supportedMessages.health`): login needed, cookie without CSRF token, login no longer renewed |
 | `src/lib/deviceManagement.ts` | device manager of admin (`@iobroker/dm-utils`): a card per Echo and per player (Echos and multiroom groups). Controls and actions only write the adapter's own states (ack=false); `onReady()` passes the adapter side as `AlexaDmService` |
 | `src/lib/deviceHistory.ts` | voice history per device for the device manager, with request sharing and limit |
 | `src/lib/speakText.ts` | parser for `<volume>;<text>` of `Commands.speak` / `Commands.announcement` |
@@ -78,8 +79,9 @@ queued and written by `processObjectQueue()`).
 ### Login / cookie
 
 `alexa-remote2` logs in via a local proxy (`proxyOwnIp`, `proxyPort`, `proxyListenBind`, `proxyOverrideIp`). While the
-proxy is needed, `proxyUrl` is set and shown in the admin (`getStatusInfo` / `getStatusInfoText` messages). On a new
-cookie the adapter writes `cookie`, `csrf`, `macDms`, `cookieData` into its own `native` (→ restart).
+proxy is needed, `proxyUrl` is set and shown in the admin (`getStatusInfo` / `getStatusInfoText` messages, and as a
+finding with a link on the system health page via `getHealth`). On a new cookie the adapter writes `cookie`, `csrf`,
+`macDms`, `cookieData` into its own `native` (→ restart).
 Registration data is persisted by alexa-remote2 in `formerDataStore<namespace>.json` in the **adapter root**.
 
 The settings dialog must not write `native` back as it was when the dialog was opened, this would overwrite a new login.

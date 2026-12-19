@@ -32,7 +32,7 @@ tests.integration(path.join(__dirname, '..'), {
                 });
             });
 
-            it('getStatusInfoText should contain the login link, help should answer', function () {
+            it('getStatusInfoText and getHealth should contain the login link, help should answer', function () {
                 this.timeout(40000);
                 return new Promise((resolve, reject) => {
                     const harness = getHarness();
@@ -41,14 +41,21 @@ tests.integration(path.join(__dirname, '..'), {
                         .then(() => {
                             harness.sendTo('alexa2.0', 'getStatusInfoText', { lang: 'en' }, status => {
                                 harness.sendTo('alexa2.0', 'help', {}, resp => {
-                                    try {
-                                        assert.match(status.text, /href="http:/);
-                                        assert.ok(resp.help.includes('alexa2.0.Echo-Devices'), 'namespace missing');
-                                        assert.ok(resp.commands.some(c => c.command === 'sendSequenceCommand'));
-                                        resolve();
-                                    } catch (e) {
-                                        reject(e);
-                                    }
+                                    harness.sendTo('alexa2.0', 'getHealth', { lang: 'en' }, findings => {
+                                        try {
+                                            assert.match(status.text, /href="http:/);
+                                            assert.ok(resp.help.includes('alexa2.0.Echo-Devices'), 'namespace missing');
+                                            assert.ok(resp.commands.some(c => c.command === 'sendSequenceCommand'));
+                                            assert.deepStrictEqual(
+                                                findings.map(f => f.check),
+                                                ['loginRequired'],
+                                            );
+                                            assert.match(findings[0].link, /^http:\/\/[^/]+\/$/);
+                                            resolve();
+                                        } catch (e) {
+                                            reject(e);
+                                        }
+                                    });
                                 });
                             });
                         })

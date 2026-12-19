@@ -5,7 +5,10 @@ export interface HelpCommand {
     write: boolean;
 }
 
-/** The messages for agents and scripts. "getStatusInfoText" is left out, it only serves the configuration dialog */
+/**
+ * The messages for agents and scripts. "getStatusInfoText" and "getHealth" are left out, they only serve the
+ * configuration dialog and the system health of admin
+ */
 export const HELP_COMMANDS: HelpCommand[] = [
     { command: 'help', write: false },
     { command: 'getStatusInfo', write: false },
