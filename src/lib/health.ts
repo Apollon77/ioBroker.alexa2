@@ -24,7 +24,7 @@ export interface HealthInput {
     proxyUrl: string | null;
     /** The cookie has no CSRF token: the adapter does not connect until the settings change */
     noCsrf: boolean;
-    /** When Amazon issued the tokens of the login (ms); `undefined` if not known */
+    /** When alexa-cookie2 received the tokens of the login (ms, local clock); `undefined` if not known */
     tokenDate: number | undefined;
     /** How often alexa-remote2 renews the login (ms), 0 if never */
     refreshInterval: number;
@@ -118,7 +118,8 @@ const TEXTS: Record<string, Texts> = {
 };
 
 /**
- * A text in all languages, with the date in the format of each language
+ * A text in all languages, with the date in the format of each language, in the time zone of the host like the status
+ * line of the settings
  *
  * @param texts the text with `%s` for the date
  * @param date the date
@@ -126,13 +127,7 @@ const TEXTS: Record<string, Texts> = {
 function withDate(texts: Texts, date: Date): Texts {
     const result = {} as Texts;
     for (const lang of LANGUAGES) {
-        let day: string;
-        try {
-            day = date.toLocaleDateString(lang === 'zh-cn' ? 'zh-CN' : lang, { timeZone: 'UTC' });
-        } catch {
-            day = date.toISOString().substring(0, 10);
-        }
-        result[lang] = texts[lang].replace('%s', day);
+        result[lang] = texts[lang].replace('%s', date.toLocaleDateString(lang === 'zh-cn' ? 'zh-CN' : lang));
     }
     return result;
 }

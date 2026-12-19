@@ -38,12 +38,21 @@ describe('Findings for the system health of admin', () => {
     });
 
     it('warns when the login has not been renewed for twice the interval', () => {
-        const findings = healthFindings({ ...fine, tokenDate: Date.UTC(2026, 11, 6, 8, 0, 0) }, NOW);
-        deepStrictEqual(
-            findings.map(f => [f.check, f.severity]),
-            [['cookieStale', 'warning']],
-        );
-        ok(findings[0].message.de.includes('am 6.12.2026'), findings[0].message.de);
+        // the day of the host's time zone, like the status line of the settings: tested at both ends of the local day
+        for (const [hours, minutes] of [
+            [0, 30],
+            [23, 30],
+        ]) {
+            const findings = healthFindings(
+                { ...fine, tokenDate: new Date(2026, 11, 6, hours, minutes).getTime() },
+                NOW,
+            );
+            deepStrictEqual(
+                findings.map(f => [f.check, f.severity]),
+                [['cookieStale', 'warning']],
+            );
+            ok(findings[0].message.de.includes('am 6.12.2026'), findings[0].message.de);
+        }
         // a login that is needed is the one thing to do
         deepStrictEqual(
             healthFindings({ ...fine, proxyUrl: 'http://host:3456/', tokenDate: NOW - 30 * DAY }, NOW).map(
