@@ -306,6 +306,7 @@ class Alexa2Adapter extends utils.Adapter {
             this.confirmedValues.load(ownStates);
         } catch (err) {
             this.log.warn(`Cannot read the states to confirm rejected writes: ${(err as Error).message}`);
+            this.confirmedValues.load({});
         }
     }
 
