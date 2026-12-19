@@ -2292,7 +2292,22 @@ class Alexa2Adapter extends utils.Adapter {
                                     { common: { role: 'indicator', write: true } },
                                     shDevice.isEnabled,
                                     (val: boolean) => {
-                                        this.alexa.setEnablementForSmarthomeDevice(n, val);
+                                        this.alexa.setEnablementForSmarthomeDevice(n, val, err => {
+                                            if (this.stopped) {
+                                                return;
+                                            }
+                                            if (err) {
+                                                this.log.warn(
+                                                    `Smart home device ${shDevice.entityId} could not be ${val ? 'enabled' : 'disabled'}: ${err.message}`,
+                                                );
+                                                return;
+                                            }
+                                            void this.setState(
+                                                `Smart-Home-Devices.${shDevice.entityId}.#enabled`,
+                                                val,
+                                                true,
+                                            );
+                                        });
                                     },
                                 );
                                 const deleteEntityId: string = shDevice.entityId;
