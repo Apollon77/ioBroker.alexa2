@@ -3037,125 +3037,68 @@ class Alexa2Adapter extends utils.Adapter {
                                 if (obj.native && obj.native.hideInGroups) {
                                     continue;
                                 }
-                                //obj.common.read = false;
-
                                 // evaluated now, not when the state is changed
                                 const entityId = Object.keys(groupParamData.entityIds);
                                 const paramName = obj.common.name;
-                                // NOTE: this is an array of appliance ids, used as if it were
-                                // a single id: as object key it becomes 'id1,id2', and applianceId.startsWith() below throws
-                                // a TypeError. Kept as before, the cast only exists to keep the original code compiling.
-                                const applianceId = Object.keys(groupParamData.applianceIds) as unknown as string;
-                                this.setOrUpdateObject(
-                                    `Smart-Home-Devices.${groupIdShort}.${obj.common.name}`,
-                                    obj,
-                                    undefined,
-                                    (value: ioBroker.StateValue) => {
-                                        if (!obj.common.write) {
-                                            return;
-                                        }
-                                        const parameters = this.buildSmartHomeControlParameters(
-                                            entityId,
-                                            obj,
-                                            null,
-                                            paramName,
+                                const groupStateId = `Smart-Home-Devices.${groupIdShort}.${obj.common.name}`;
+                                this.setOrUpdateObject(groupStateId, obj, undefined, (value: ioBroker.StateValue) => {
+                                    if (!obj.common.write) {
+                                        return;
+                                    }
+                                    const parameters = this.buildSmartHomeControlParameters(
+                                        entityId,
+                                        obj,
+                                        null,
+                                        paramName,
+                                        value,
+                                    );
+
+                                    if (
+                                        !behaviours[groupIdShort] ||
+                                        !behaviours[groupIdShort].supportedOperations ||
+                                        !behaviours[groupIdShort].supportedOperations.includes(parameters.action!)
+                                    ) {
+                                        this.log.debug(
+                                            `Invalid action ${parameters.action} provided for Group-Action ${parameters.action}. Report to developer this and next log line from logfile on disk!`,
+                                        );
+                                        this.log.debug(
+                                            `${JSON.stringify(groupData)} / ${JSON.stringify(behaviours[groupIdShort])}`,
+                                        );
+                                        return;
+                                    }
+
+                                    if (
+                                        !this.checkSmartHomeControlParameters(
+                                            `${groupIdShort}.${obj.common.name}`,
                                             value,
-                                        );
+                                        )
+                                    ) {
+                                        return;
+                                    }
 
-                                        if (
-                                            !behaviours[groupIdShort] ||
-                                            !behaviours[groupIdShort].supportedOperations ||
-                                            !behaviours[groupIdShort].supportedOperations.includes(parameters.action!)
-                                        ) {
-                                            this.log.debug(
-                                                `Invalid action ${parameters.action} provided for Group-Action ${parameters.action}. Report to developer this and next log line from logfile on disk!`,
-                                            );
-                                            this.log.debug(
-                                                `${JSON.stringify(groupData)} / ${JSON.stringify(behaviours[groupIdShort])}`,
-                                            );
-                                            return;
-                                        }
-
-                                        if (
-                                            !this.checkSmartHomeControlParameters(
-                                                `${groupIdShort}.${obj.common.name}`,
-                                                value,
-                                            )
-                                        ) {
-                                            return;
-                                        }
-
-                                        this.alexa.executeSmarthomeDeviceAction(
-                                            groupIdShort,
-                                            parameters,
-                                            'GROUP',
-                                            (err, body) => {
-                                                const res = body as ShDeviceStatesResponse | undefined;
-                                                if (
-                                                    !err &&
-                                                    res &&
-                                                    res.controlResponses &&
-                                                    res.controlResponses[0] &&
-                                                    res.controlResponses[0].code &&
-                                                    res.controlResponses[0].code === 'SUCCESS'
-                                                ) {
-                                                    if (obj.native.readable) {
-                                                        if (this.shQueryBlocker[applianceId]) {
-                                                            this.clearTimeout(this.shQueryBlocker[applianceId]);
-                                                            this.shQueryBlocker[applianceId] = null;
-                                                        }
-                                                        if (this.shDeviceRefreshTimeoutAfterControl[applianceId]) {
-                                                            this.clearTimeout(
-                                                                this.shDeviceRefreshTimeoutAfterControl[applianceId],
-                                                            );
-                                                            this.shDeviceRefreshTimeoutAfterControl[applianceId] = null;
-                                                        }
-                                                        this.shDeviceRefreshTimeoutAfterControl[applianceId] =
-                                                            this.setTimeout(() => {
-                                                                this.shDeviceRefreshTimeoutAfterControl[applianceId] =
-                                                                    null;
-
-                                                                if (this.shQueryBlocker[applianceId]) {
-                                                                    this.clearTimeout(this.shQueryBlocker[applianceId]);
-                                                                    this.shQueryBlocker[applianceId] = null;
-                                                                }
-                                                                /**
-                                                                 * Please do not change these delay, else Amazon might block the smart home device state query function
-                                                                 * for all >20k Adapter users!
-                                                                 */
-                                                                let delay = 900000;
-                                                                if (
-                                                                    !applianceId.startsWith('SKILL_') ||
-                                                                    this.shApplianceEntityMap[applianceId].cloudReadable
-                                                                ) {
-                                                                    delay = 600000;
-                                                                }
-                                                                this.shQueryBlocker[applianceId] = this.setTimeout(
-                                                                    () => {
-                                                                        this.shQueryBlocker[applianceId] = null;
-                                                                    },
-                                                                    delay,
-                                                                );
-                                                                this.alexa.querySmarthomeDevices(
-                                                                    this.generateApplianceQueryArray(applianceId, true),
-                                                                    (err, res) => {
-                                                                        if (!err) {
-                                                                            this.updateSmarthomeDeviceStates(
-                                                                                res as
-                                                                                    ShDeviceStatesResponse | undefined,
-                                                                            );
-                                                                        }
-                                                                    },
-                                                                );
-                                                            }, 2000);
-                                                    }
-                                                } else {
-                                                    this.updateSmarthomeDeviceStates(res);
+                                    this.alexa.executeSmarthomeDeviceAction(
+                                        groupIdShort,
+                                        parameters,
+                                        'GROUP',
+                                        (err, body) => {
+                                            const res = body as ShDeviceStatesResponse | undefined;
+                                            if (
+                                                !err &&
+                                                res &&
+                                                res.controlResponses &&
+                                                res.controlResponses[0] &&
+                                                res.controlResponses[0].code &&
+                                                res.controlResponses[0].code === 'SUCCESS'
+                                            ) {
+                                                if (!this.stopped) {
+                                                    void this.setState(groupStateId, value, true);
                                                 }
-                                            },
-                                        );
-                                    },
-                                );
+                                            } else {
+                                                this.updateSmarthomeDeviceStates(res);
+                                            }
+                                        },
+                                    );
+                                });
                             }
                         }
                         if (readableCounter) {

@@ -524,6 +524,7 @@ If your region is not present, and you find out the value, do not hesitate to en
 * (@GermanBluefox, @Apollon77) Added the states `controlStop`, `controlRepeatMode`, `playerName`, `playerType` and `reachable` to the channel `Player`, so that adapters using the type-detector get a complete media player
 * (@GermanBluefox) Added the device manager: every Echo shows its status, "do not disturb", announcements, voice commands, alarms and its voice history; every Echo and multiroom group with a player has a player card with cover, title, play/pause, previous/next, volume, shuffle and repeat. The devices are also shown in the tab "Devices" of the instance settings
 * (@Apollon77) `Player.volume` is set to `null` (unknown) and not to -1 anymore when Amazon reports a negative volume, e.g. for some TVs
+* (@Apollon77) Fixed a crash of the adapter about 2 seconds after Amazon accepted a change of a readable state of a Smart-Home group. The member devices of the group are no longer queried right after the change; this query never ran because of the crash
 * (@Apollon77) Fixed the deletion of existing objects (e.g. `Lists.*`) at the start of the adapter when the objects database is slow, for example after a reboot of the host
 * (@Apollon77) Updated alexa-remote2 to 9.0. A recurring alarm stays recurring when its time, date or sound is changed or when it is switched on
 * (@Apollon77) `Commands.doNotDisturb` is now updated by push when "Do not Disturb" is changed in the Alexa app or by voice
