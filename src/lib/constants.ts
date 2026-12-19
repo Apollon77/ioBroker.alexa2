@@ -37,12 +37,12 @@ export const MUSIC_CONTROLS: Record<string, ControlDefinition> = {
     controlShuffle: {
         command: 'shuffle',
         val: false,
-        common: { type: 'boolean', read: false, write: true, role: 'media.mode.shuffle' },
+        common: { type: 'boolean', read: true, write: true, role: 'media.mode.shuffle' },
     },
     controlRepeat: {
         command: 'repeat',
         val: false,
-        common: { type: 'boolean', read: false, write: true, role: 'media.mode.repeat' },
+        common: { type: 'boolean', read: true, write: true, role: 'media.mode.repeat' },
     },
 };
 
@@ -62,7 +62,7 @@ export const LIST_OBJECTS: Record<string, ListStateDefinition> = {
 };
 
 export const LIST_ITEMS_OBJECTS: Record<string, ListStateDefinition> = {
-    '#delete': { type: 'boolean', role: 'button' },
+    '#delete': { type: 'boolean', role: 'button', read: false },
     completed: { type: 'boolean', role: 'indicator', write: true },
     createdDateTime: { type: 'number', role: 'date' },
     customerId: { type: 'string', role: 'text' },

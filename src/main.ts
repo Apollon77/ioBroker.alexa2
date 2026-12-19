@@ -3209,6 +3209,17 @@ class Alexa2Adapter extends utils.Adapter {
         });
     }
 
+    /** Switches shuffle and confirms it: the player data of some providers (Spotify) lack the shuffle mode */
+    private setShuffle(device: AlexaDevice, shuffle: boolean): void {
+        this.alexa.sendCommand(device, 'shuffle', shuffle, err => {
+            if (err) {
+                this.log.warn(`${device.serialNumber} Error setting shuffle: ${err.message}`);
+                return;
+            }
+            void this.setState(`Echo-Devices.${device.serialNumber}.Player.controlShuffle`, shuffle, true);
+        });
+    }
+
     private scheduleHistoryUpdate(delay?: number): void {
         if (delay === undefined) {
             // NOTE: checks updateStateInterval and not updateHistoryInterval - kept as before
@@ -3917,11 +3928,13 @@ class Alexa2Adapter extends utils.Adapter {
                                                     obj.val,
                                                     c === 'controlRepeat'
                                                         ? (value: boolean) => this.setRepeat(device, value)
-                                                        : this.alexa.sendCommand.bind(
-                                                              this.alexa,
-                                                              device,
-                                                              obj.command as string,
-                                                          ),
+                                                        : c === 'controlShuffle'
+                                                          ? (value: boolean) => this.setShuffle(device, value)
+                                                          : this.alexa.sendCommand.bind(
+                                                                this.alexa,
+                                                                device,
+                                                                obj.command as string,
+                                                            ),
                                                 );
                                             }
                                             // The type-detector expects a number for the repeat mode, Amazon has on and off only
@@ -3980,6 +3993,7 @@ class Alexa2Adapter extends utils.Adapter {
                                                             type: 'string',
                                                             role: 'text',
                                                             def: '',
+                                                            read: false,
                                                         },
                                                     },
                                                     '',
@@ -3994,6 +4008,7 @@ class Alexa2Adapter extends utils.Adapter {
                                                             type: 'string',
                                                             role: 'text',
                                                             def: '',
+                                                            read: false,
                                                         },
                                                     },
                                                     '',
@@ -4324,7 +4339,7 @@ class Alexa2Adapter extends utils.Adapter {
                                         }
                                         this.setOrUpdateObject(
                                             `${devId}.Commands.speak`,
-                                            { common: { role: 'media.tts', def: '' } },
+                                            { common: { role: 'media.tts', def: '', read: false } },
                                             '',
                                             (value: ioBroker.StateValue) => {
                                                 if (typeof value !== 'string') {
@@ -4432,7 +4447,7 @@ class Alexa2Adapter extends utils.Adapter {
                                         );
                                         this.setOrUpdateObject(
                                             `${devId}.Commands.announcement`,
-                                            { common: { role: 'media.tts', def: '' } },
+                                            { common: { role: 'media.tts', def: '', read: false } },
                                             '',
                                             (value: ioBroker.StateValue) => {
                                                 if (typeof value !== 'string') {
@@ -4558,7 +4573,7 @@ class Alexa2Adapter extends utils.Adapter {
                                         );
                                         this.setOrUpdateObject(
                                             `${devId}.Commands.ssml`,
-                                            { common: { role: 'media.tts', def: '' } },
+                                            { common: { role: 'media.tts', def: '', read: false } },
                                             '',
                                             (value: ioBroker.StateValue) => {
                                                 if (typeof value !== 'string') {
@@ -4750,23 +4765,33 @@ class Alexa2Adapter extends utils.Adapter {
                                                 AmazonJson
                                             >;
                                             for (const i of Object.keys(automationRoutines)) {
+                                                const routineId = `${devId}.Routines.${automationRoutines[i].friendlyAutomationId}`;
+                                                const routine = automationRoutines[i];
                                                 this.setOrUpdateObject(
-                                                    `${devId}.Routines.${automationRoutines[i].friendlyAutomationId}`,
+                                                    routineId,
                                                     {
                                                         common: {
                                                             type: 'boolean',
                                                             role: 'indicator',
                                                             read: true,
                                                             write: true,
-                                                            name: automationRoutines[i].friendlyName,
+                                                            name: routine.friendlyName,
                                                         },
                                                     },
                                                     false,
-                                                    this.alexa.executeAutomationRoutine.bind(
-                                                        this.alexa,
-                                                        device,
-                                                        automationRoutines[i],
-                                                    ),
+                                                    (value: ioBroker.StateValue) =>
+                                                        this.alexa.executeAutomationRoutine(device, routine, err => {
+                                                            if (this.stopped) {
+                                                                return;
+                                                            }
+                                                            if (err) {
+                                                                this.log.warn(
+                                                                    `Routine "${routine.friendlyName}" could not be started: ${err.message}`,
+                                                                );
+                                                                return;
+                                                            }
+                                                            void this.setState(routineId, value, true);
+                                                        }),
                                                 );
                                                 if (automationRoutines[i].utteranceWords) {
                                                     // NOTE: throws (as before) if routineTriggerUtterances
@@ -5415,7 +5440,7 @@ class Alexa2Adapter extends utils.Adapter {
                 this.setOrUpdateObject(`${devId}.Reminder`, { type: 'device' });
                 this.setOrUpdateObject(
                     `${devId}.Reminder.New`,
-                    { common: { type: 'mixed', role: 'state', name: 'Add new Reminder' } },
+                    { common: { type: 'mixed', role: 'state', read: false, name: 'Add new Reminder' } },
                     '',
                     (value: ioBroker.StateValue) => {
                         if (typeof value !== 'string') {
@@ -5501,7 +5526,7 @@ class Alexa2Adapter extends utils.Adapter {
                 this.setOrUpdateObject(`${devId}.Alarm`, { type: 'device' });
                 this.setOrUpdateObject(
                     `${devId}.Alarm.New`,
-                    { common: { type: 'mixed', role: 'state', name: 'Add new Alarm' } },
+                    { common: { type: 'mixed', role: 'state', read: false, name: 'Add new Alarm' } },
                     '',
                     (value: ioBroker.StateValue) => {
                         if (typeof value !== 'string') {
@@ -7299,7 +7324,7 @@ class Alexa2Adapter extends utils.Adapter {
 
                         this.setOrUpdateObject(
                             `Contacts.${contactId}.textMessage`,
-                            { common: { role: 'text', def: '' } },
+                            { common: { role: 'text', def: '', read: false } },
                             '',
                             (value: ioBroker.StateValue) => {
                                 if (value === '') {

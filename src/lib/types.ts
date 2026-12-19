@@ -87,6 +87,7 @@ export interface ControlDefinition {
 export interface ListStateDefinition {
     type: ioBroker.CommonType;
     role: string;
+    read?: boolean;
     write?: boolean;
 }
 
