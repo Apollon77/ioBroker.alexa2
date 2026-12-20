@@ -16,6 +16,7 @@ import {
     MUSIC_CONTROLS,
     PLAYER_CONTROLS,
 } from './lib/constants';
+import { ConfirmedValues } from './lib/confirmedValues';
 import { DeviceHistory } from './lib/deviceHistory';
 import { AlexaDeviceManagement, type DmEchoDevice } from './lib/deviceManagement';
 import { DEFAULT_REFRESH_INTERVAL, type HealthFinding, healthFindings } from './lib/health';
@@ -23,6 +24,7 @@ import { getHelpText, HELP_COMMANDS } from './lib/help';
 import * as shObjects from './lib/smarthomedevices';
 import { parseSpeakText } from './lib/speakText';
 import { getStatusInfoText } from './lib/statusTexts';
+import { toVolume } from './lib/volume';
 import type {
     AdapterObjectDefinition,
     AdditionalDeviceData,
@@ -166,6 +168,7 @@ class Alexa2Adapter extends utils.Adapter {
 
     private existingStates: Record<string, AdapterObjectDefinition> = {};
     private adapterObjects: Record<string, AdapterObjectDefinition> = {};
+    private confirmedValues = new ConfirmedValues();
 
     private crashCheckFileName = '';
     private isCrashStop = false;
@@ -278,12 +281,42 @@ class Alexa2Adapter extends utils.Adapter {
         callback && callback();
     }
 
+    /**
+     * Writes the last confirmed value of an own state back with ack=true, after a write was rejected because the input
+     * was invalid. Does nothing when no confirmed value is known.
+     *
+     * @param id state id without namespace
+     */
+    private restoreConfirmedValue(id: string): void {
+        const confirmed = this.confirmedValues.get(id);
+        if (!confirmed) {
+            this.log.debug(`No confirmed value known for ${id}, the rejected write stays unconfirmed`);
+            return;
+        }
+        void this.setState(id, confirmed.val, true);
+    }
+
+    private async loadConfirmedValues(): Promise<void> {
+        try {
+            const states = await this.getStatesAsync('*');
+            const ownStates: Record<string, ioBroker.State | null | undefined> = {};
+            for (const [fullId, state] of Object.entries(states)) {
+                ownStates[fullId.substring(this.namespace.length + 1)] = state;
+            }
+            this.confirmedValues.load(ownStates);
+        } catch (err) {
+            this.log.warn(`Cannot read the states to confirm rejected writes: ${(err as Error).message}`);
+            this.confirmedValues.load({});
+        }
+    }
+
     private onStateChange(id: string, state: ioBroker.State | null | undefined): void {
         this.log.debug(`State changed ${id}: ${JSON.stringify(state)}`);
+        id = id.substring(this.namespace.length + 1);
+        this.confirmedValues.update(id, state);
         if (!state || state.ack) {
             return;
         }
-        id = id.substring(this.namespace.length + 1);
 
         if (
             state &&
@@ -323,6 +356,7 @@ class Alexa2Adapter extends utils.Adapter {
                     this.log.error(
                         `Datatype "${typeof state.val}" for ${id} differs from expected "${adapterObject.common.type}", ignore state change! Please write correct datatype`,
                     );
+                    this.restoreConfirmedValue(id);
                     return;
                 }
             }
@@ -1127,6 +1161,9 @@ class Alexa2Adapter extends utils.Adapter {
                             (value: ioBroker.StateValue) => {
                                 if (value !== 'INPUT' && value !== 'OUTPUT') {
                                     this.log.error(`${device.serialNumber} Error port direction value invalid`);
+                                    this.restoreConfirmedValue(
+                                        `Echo-Devices.${device.serialNumber}.Preferences.auxPort-${port.id}-Direction`,
+                                    );
                                     return;
                                 }
                                 this.alexa.setAuxControllerPortDirection(device, value, port.id, (err, _res) => {
@@ -1175,6 +1212,9 @@ class Alexa2Adapter extends utils.Adapter {
                             (value: ioBroker.StateValue) => {
                                 if (states[value as string] === undefined) {
                                     this.log.error(`${device.serialNumber} Error connected speaker value invalid`);
+                                    this.restoreConfirmedValue(
+                                        `Echo-Devices.${device.serialNumber}.Preferences.connectedSpeaker`,
+                                    );
                                     return;
                                 }
                                 this.alexa.setConnectedSpeakerOptionSetting(
@@ -1284,6 +1324,9 @@ class Alexa2Adapter extends utils.Adapter {
                         }
                         if (value < 0 || value > 100) {
                             this.log.error(`${device.serialNumber} Error brightness value must be between 0 and 100`);
+                            this.restoreConfirmedValue(
+                                `Echo-Devices.${device.serialNumber}.Preferences.displayBrightness`,
+                            );
                             return;
                         }
                         this.alexa.setBrightnessSetting(device, value, (err, _res) => {
@@ -2292,7 +2335,22 @@ class Alexa2Adapter extends utils.Adapter {
                                     { common: { role: 'indicator', write: true } },
                                     shDevice.isEnabled,
                                     (val: boolean) => {
-                                        this.alexa.setEnablementForSmarthomeDevice(n, val);
+                                        this.alexa.setEnablementForSmarthomeDevice(n, val, err => {
+                                            if (this.stopped) {
+                                                return;
+                                            }
+                                            if (err) {
+                                                this.log.warn(
+                                                    `Smart home device ${shDevice.entityId} could not be ${val ? 'enabled' : 'disabled'}: ${err.message}`,
+                                                );
+                                                return;
+                                            }
+                                            void this.setState(
+                                                `Smart-Home-Devices.${shDevice.entityId}.#enabled`,
+                                                val,
+                                                true,
+                                            );
+                                        });
                                     },
                                 );
                                 const deleteEntityId: string = shDevice.entityId;
@@ -3037,125 +3095,68 @@ class Alexa2Adapter extends utils.Adapter {
                                 if (obj.native && obj.native.hideInGroups) {
                                     continue;
                                 }
-                                //obj.common.read = false;
-
                                 // evaluated now, not when the state is changed
                                 const entityId = Object.keys(groupParamData.entityIds);
                                 const paramName = obj.common.name;
-                                // NOTE: this is an array of appliance ids, used as if it were
-                                // a single id: as object key it becomes 'id1,id2', and applianceId.startsWith() below throws
-                                // a TypeError. Kept as before, the cast only exists to keep the original code compiling.
-                                const applianceId = Object.keys(groupParamData.applianceIds) as unknown as string;
-                                this.setOrUpdateObject(
-                                    `Smart-Home-Devices.${groupIdShort}.${obj.common.name}`,
-                                    obj,
-                                    undefined,
-                                    (value: ioBroker.StateValue) => {
-                                        if (!obj.common.write) {
-                                            return;
-                                        }
-                                        const parameters = this.buildSmartHomeControlParameters(
-                                            entityId,
-                                            obj,
-                                            null,
-                                            paramName,
+                                const groupStateId = `Smart-Home-Devices.${groupIdShort}.${obj.common.name}`;
+                                this.setOrUpdateObject(groupStateId, obj, undefined, (value: ioBroker.StateValue) => {
+                                    if (!obj.common.write) {
+                                        return;
+                                    }
+                                    const parameters = this.buildSmartHomeControlParameters(
+                                        entityId,
+                                        obj,
+                                        null,
+                                        paramName,
+                                        value,
+                                    );
+
+                                    if (
+                                        !behaviours[groupIdShort] ||
+                                        !behaviours[groupIdShort].supportedOperations ||
+                                        !behaviours[groupIdShort].supportedOperations.includes(parameters.action!)
+                                    ) {
+                                        this.log.debug(
+                                            `Invalid action ${parameters.action} provided for Group-Action ${parameters.action}. Report to developer this and next log line from logfile on disk!`,
+                                        );
+                                        this.log.debug(
+                                            `${JSON.stringify(groupData)} / ${JSON.stringify(behaviours[groupIdShort])}`,
+                                        );
+                                        return;
+                                    }
+
+                                    if (
+                                        !this.checkSmartHomeControlParameters(
+                                            `${groupIdShort}.${obj.common.name}`,
                                             value,
-                                        );
+                                        )
+                                    ) {
+                                        return;
+                                    }
 
-                                        if (
-                                            !behaviours[groupIdShort] ||
-                                            !behaviours[groupIdShort].supportedOperations ||
-                                            !behaviours[groupIdShort].supportedOperations.includes(parameters.action!)
-                                        ) {
-                                            this.log.debug(
-                                                `Invalid action ${parameters.action} provided for Group-Action ${parameters.action}. Report to developer this and next log line from logfile on disk!`,
-                                            );
-                                            this.log.debug(
-                                                `${JSON.stringify(groupData)} / ${JSON.stringify(behaviours[groupIdShort])}`,
-                                            );
-                                            return;
-                                        }
-
-                                        if (
-                                            !this.checkSmartHomeControlParameters(
-                                                `${groupIdShort}.${obj.common.name}`,
-                                                value,
-                                            )
-                                        ) {
-                                            return;
-                                        }
-
-                                        this.alexa.executeSmarthomeDeviceAction(
-                                            groupIdShort,
-                                            parameters,
-                                            'GROUP',
-                                            (err, body) => {
-                                                const res = body as ShDeviceStatesResponse | undefined;
-                                                if (
-                                                    !err &&
-                                                    res &&
-                                                    res.controlResponses &&
-                                                    res.controlResponses[0] &&
-                                                    res.controlResponses[0].code &&
-                                                    res.controlResponses[0].code === 'SUCCESS'
-                                                ) {
-                                                    if (obj.native.readable) {
-                                                        if (this.shQueryBlocker[applianceId]) {
-                                                            this.clearTimeout(this.shQueryBlocker[applianceId]);
-                                                            this.shQueryBlocker[applianceId] = null;
-                                                        }
-                                                        if (this.shDeviceRefreshTimeoutAfterControl[applianceId]) {
-                                                            this.clearTimeout(
-                                                                this.shDeviceRefreshTimeoutAfterControl[applianceId],
-                                                            );
-                                                            this.shDeviceRefreshTimeoutAfterControl[applianceId] = null;
-                                                        }
-                                                        this.shDeviceRefreshTimeoutAfterControl[applianceId] =
-                                                            this.setTimeout(() => {
-                                                                this.shDeviceRefreshTimeoutAfterControl[applianceId] =
-                                                                    null;
-
-                                                                if (this.shQueryBlocker[applianceId]) {
-                                                                    this.clearTimeout(this.shQueryBlocker[applianceId]);
-                                                                    this.shQueryBlocker[applianceId] = null;
-                                                                }
-                                                                /**
-                                                                 * Please do not change these delay, else Amazon might block the smart home device state query function
-                                                                 * for all >20k Adapter users!
-                                                                 */
-                                                                let delay = 900000;
-                                                                if (
-                                                                    !applianceId.startsWith('SKILL_') ||
-                                                                    this.shApplianceEntityMap[applianceId].cloudReadable
-                                                                ) {
-                                                                    delay = 600000;
-                                                                }
-                                                                this.shQueryBlocker[applianceId] = this.setTimeout(
-                                                                    () => {
-                                                                        this.shQueryBlocker[applianceId] = null;
-                                                                    },
-                                                                    delay,
-                                                                );
-                                                                this.alexa.querySmarthomeDevices(
-                                                                    this.generateApplianceQueryArray(applianceId, true),
-                                                                    (err, res) => {
-                                                                        if (!err) {
-                                                                            this.updateSmarthomeDeviceStates(
-                                                                                res as
-                                                                                    ShDeviceStatesResponse | undefined,
-                                                                            );
-                                                                        }
-                                                                    },
-                                                                );
-                                                            }, 2000);
-                                                    }
-                                                } else {
-                                                    this.updateSmarthomeDeviceStates(res);
+                                    this.alexa.executeSmarthomeDeviceAction(
+                                        groupIdShort,
+                                        parameters,
+                                        'GROUP',
+                                        (err, body) => {
+                                            const res = body as ShDeviceStatesResponse | undefined;
+                                            if (
+                                                !err &&
+                                                res &&
+                                                res.controlResponses &&
+                                                res.controlResponses[0] &&
+                                                res.controlResponses[0].code &&
+                                                res.controlResponses[0].code === 'SUCCESS'
+                                            ) {
+                                                if (!this.stopped) {
+                                                    void this.setState(groupStateId, value, true);
                                                 }
-                                            },
-                                        );
-                                    },
-                                );
+                                            } else {
+                                                this.updateSmarthomeDeviceStates(res);
+                                            }
+                                        },
+                                    );
+                                });
                             }
                         }
                         if (readableCounter) {
@@ -3872,6 +3873,13 @@ class Alexa2Adapter extends utils.Adapter {
                                                 },
                                                 undefined,
                                                 (value: ioBroker.StateValue) => {
+                                                    if (toVolume(value) === undefined) {
+                                                        this.log.warn(
+                                                            `${device.serialNumber} Invalid volume ${value}, must be between 0 and 100`,
+                                                        );
+                                                        this.restoreConfirmedValue(`${devId}.Player.volume`);
+                                                        return;
+                                                    }
                                                     if (device.isMultiroomDevice) {
                                                         this.alexa.sendCommand(device, 'volume', value, (err, res) => {
                                                             // on unavailability {"message":"No routes found","userFacingMessage":null}
@@ -4659,10 +4667,23 @@ class Alexa2Adapter extends utils.Adapter {
                                         if (!device.isMultiroomDevice) {
                                             if (this.existingStates[`${devId}.Commands.speak-volume`]) {
                                                 this.getState(`${devId}.Commands.speak-volume`, (err, state) => {
-                                                    if (!err && state && state.val && (state.val as number) > 0) {
-                                                        device.speakVolume = state.val as number;
+                                                    if (err || !state || state.val === null) {
+                                                        return;
+                                                    }
+                                                    const volume = toVolume(state.val);
+                                                    if (volume === undefined) {
+                                                        this.log.info(
+                                                            `${device.serialNumber} Stored speak volume ${String(state.val)} is invalid, reset`,
+                                                        );
+                                                        void this.setState(
+                                                            `${devId}.Commands.speak-volume`,
+                                                            null,
+                                                            true,
+                                                        );
+                                                    } else if (volume > 0) {
+                                                        device.speakVolume = volume;
                                                         this.log.debug(
-                                                            `Initialize speak-Volume for ${device.serialNumber}: ${state.val}`,
+                                                            `Initialize speak-Volume for ${device.serialNumber}: ${volume}`,
                                                         );
                                                     }
                                                 });
@@ -4681,17 +4702,19 @@ class Alexa2Adapter extends utils.Adapter {
                                                 },
                                                 undefined,
                                                 (value: ioBroker.StateValue) => {
-                                                    if (typeof value !== 'number') {
-                                                        value = parseInt(value as string, 10);
-                                                    }
-                                                    if (isNaN(value)) {
+                                                    const volume = toVolume(value);
+                                                    if (volume === undefined) {
+                                                        this.log.warn(
+                                                            `${device.serialNumber} Invalid speak volume ${String(value)}, must be between 0 and 100`,
+                                                        );
+                                                        this.restoreConfirmedValue(`${devId}.Commands.speak-volume`);
                                                         return;
                                                     }
-                                                    device.speakVolume = value;
+                                                    device.speakVolume = volume;
                                                     this.log.debug(
-                                                        `Set speak-Volume for ${device.serialNumber}: ${value}`,
+                                                        `Set speak-Volume for ${device.serialNumber}: ${volume}`,
                                                     );
-                                                    void this.setState(`${devId}.Commands.speak-volume`, value, true);
+                                                    void this.setState(`${devId}.Commands.speak-volume`, volume, true);
                                                 },
                                             );
                                         }
@@ -4706,6 +4729,8 @@ class Alexa2Adapter extends utils.Adapter {
                                             } else if (value === 'false') {
                                                 value = false;
                                             } else if (value === '') {
+                                                this.log.warn(`${device.serialNumber} Empty value for doNotDisturb`);
+                                                this.restoreConfirmedValue(`${devId}.Commands.doNotDisturb`);
                                                 return;
                                             } else if (
                                                 typeof value === 'string' &&
@@ -5176,6 +5201,7 @@ class Alexa2Adapter extends utils.Adapter {
                     const value = parseInt(String(val), 10);
                     if (isNaN(value) || value < 0 || value > 100) {
                         this.log.error(`Invalid alarm volume ${value} for ${device.serialNumber}`);
+                        this.restoreConfirmedValue(`${devId}.Preferences.notificationVolume`);
                         return;
                     }
                     device.setDeviceNotificationVolume(value, (err, res) => {
@@ -5243,6 +5269,7 @@ class Alexa2Adapter extends utils.Adapter {
                     const soundDef = device.alarmNotificationSounds!.find(s => s.id === value);
                     if (!soundDef) {
                         this.log.error(`Invalid alarm sound ${value} for ${device.serialNumber}`);
+                        this.restoreConfirmedValue(`${devId}.Preferences.defaultAlarmNotificationSound`);
                         return;
                     }
                     device.setDeviceNotificationDefaultSound('Alarm', soundDef.id, (err, res) => {
@@ -5279,6 +5306,7 @@ class Alexa2Adapter extends utils.Adapter {
                     const soundDef = device.alarmNotificationSounds!.find(s => s.id === value);
                     if (!soundDef) {
                         this.log.error(`Invalid alarm sound ${value} for ${device.serialNumber}`);
+                        this.restoreConfirmedValue(`${devId}.Preferences.defaultTimerNotificationSound`);
                         return;
                     }
                     device.setDeviceNotificationDefaultSound('Timer', soundDef.id, (err, res) => {
@@ -5962,6 +5990,7 @@ class Alexa2Adapter extends utils.Adapter {
                             (val: ioBroker.StateValue) => {
                                 if (!val) {
                                     this.log.error(`Label is empty for ${noti.id}`);
+                                    this.restoreConfirmedValue(`${notiId}.label`);
                                     return;
                                 }
                                 const value = val.toString();
@@ -6023,6 +6052,13 @@ class Alexa2Adapter extends utils.Adapter {
                             },
                             soundId,
                             (value: ioBroker.StateValue) => {
+                                // NOTE: alarmNotificationSounds is not checked for existence (as before)
+                                const soundData = device.alarmNotificationSounds!.find(s => s.id === value);
+                                if (!soundData) {
+                                    this.log.error(`Cannot find sound ${value}`);
+                                    this.restoreConfirmedValue(`${notiId}.sound`);
+                                    return;
+                                }
                                 // getNotifications(callback) is the same as getNotifications(true, callback)
                                 this.alexa.getNotifications(true, (err, res) => {
                                     const notificationsResponse = res as NotificationsResponse | undefined;
@@ -6044,18 +6080,6 @@ class Alexa2Adapter extends utils.Adapter {
                                             return;
                                         }
 
-                                        let soundData: NotificationSoundDefinition | null = null;
-                                        // NOTE: alarmNotificationSounds is not checked for existence (as before)
-                                        for (const s of device.alarmNotificationSounds!) {
-                                            if (s.id === value) {
-                                                soundData = s;
-                                                break;
-                                            }
-                                        }
-                                        if (!soundData) {
-                                            this.log.error(`Cannot find sound ${value}`);
-                                            return;
-                                        }
                                         if (soundData.providerId === 'ECHO') {
                                             notificationData.sound = soundData;
                                             notificationData.musicEntity = null;
@@ -6533,6 +6557,7 @@ class Alexa2Adapter extends utils.Adapter {
                 '',
                 (val: ioBroker.StateValue) => {
                     if (!val) {
+                        this.restoreConfirmedValue(`${devId}.Timer.stopTimerId`);
                         return;
                     }
                     const value = val.toString();
@@ -6541,6 +6566,7 @@ class Alexa2Adapter extends utils.Adapter {
 
                     if (!noti) {
                         this.log.error(`${devId} - Cannot stop timer ${value} - not found`);
+                        this.restoreConfirmedValue(`${devId}.Timer.stopTimerId`);
                         return;
                     }
                     noti.delete(err => {
@@ -7066,8 +7092,8 @@ class Alexa2Adapter extends utils.Adapter {
                         },
                         '',
                         (value: ioBroker.StateValue) => {
+                            void this.setState(`${node}.${list.id}.#New`, '', true);
                             if (value) {
-                                void this.setState(`${node}.${list.id}.#New`, '', true);
                                 // Strings are always used as value; JSON.parse() is only reached for non-string values
                                 this.addListItem(
                                     list,
@@ -8142,6 +8168,7 @@ class Alexa2Adapter extends utils.Adapter {
                                                     if (!this.initDone) {
                                                         this.log.info('Subscribing to states...');
                                                         this.subscribeStates('*');
+                                                        void this.loadConfirmedValues();
                                                         this.subscribeObjects('*');
                                                         this.initDone = true;
                                                         void this.deviceManagement?.devicesChanged();

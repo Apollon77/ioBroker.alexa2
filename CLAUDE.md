@@ -47,6 +47,8 @@ The integration test aborts if a js-controller is already running on the machine
 | `src/lib/deviceManagement.ts` | device manager of admin (`@iobroker/dm-utils`): a card per Echo and per player (Echos and multiroom groups). Controls and actions only write the adapter's own states (ack=false); `onReady()` passes the adapter side as `AlexaDmService` |
 | `src/lib/deviceHistory.ts` | voice history per device for the device manager, with request sharing and limit |
 | `src/lib/speakText.ts` | parser for `<volume>;<text>` of `Commands.speak` / `Commands.announcement` |
+| `src/lib/confirmedValues.ts` | last value with `ack` of each own state, written back when a write is rejected |
+| `src/lib/volume.ts` | `toVolume()`: the volume check of alexa-remote2 (truncate, 0–100) |
 | `src/lib/dmTexts.ts` | translated texts of the device manager |
 | `src/lib/types.ts` | `AlexaDevice`, `AlexaRemoteInstance` and the shapes of the Amazon responses the code relies on |
 | `src/lib/adapter-config.d.ts` | augments `ioBroker.AdapterConfig` — keep in sync with `native` in io-package.json and admin/jsonConfig.json |
@@ -74,6 +76,10 @@ queued and written by `processObjectQueue()`).
   (`value` may be the callback). Objects are cached in `adapterObjects`; unchanged objects are not rewritten.
 - The `stateChangeCallback` is stored in `stateChangeTrigger[id]`. `onStateChange()` checks the datatype against
   `common.type` and calls the trigger — that is the whole "write a state → do something at Amazon" mechanism.
+- A write with invalid input must not stay without `ack` (admin's system health reports it as an unconfirmed
+  command): the trigger logs the reason and calls `restoreConfirmedValue(id)`, which writes the last value with `ack`
+  back (`ConfirmedValues`, filled by `onStateChange()`). The datatype check does the same. A failure at Amazon or a
+  rate limit is no invalid input and leaves the write unconfirmed.
 - `deleteObject(id)` removes an object and, for non-states, all children.
 
 ### Login / cookie
