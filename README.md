@@ -515,8 +515,7 @@ To correct the regional endpoints, go to `Instances > alexa2.x > Settings > Cook
 If your region is not present, and you find out the value, do not hesitate to enrich this documentation with your findings.
 
 ## Changelog
-
-### **WORK IN PROGRESS**
+### 4.0.0 (2026-12-22)
 * (@GermanBluefox) Breaking change: Node.js >= 22.19.0, js-controller >= 6.0.11 and admin >= 8.3.15 are required now. The adapter cannot be installed from GitHub anymore
 * (@GermanBluefox) Added the message `help`: a description of all messages and the most important states for AI agents and script authors
 * (@GermanBluefox, @Apollon77) Added the states `controlStop`, `controlRepeatMode`, `playerName`, `playerType` and `reachable` to the channel `Player`, so that adapters using the type-detector get a complete media player
@@ -551,15 +550,6 @@ If your region is not present, and you find out the value, do not hesitate to en
 ### 3.28.1 (2026-05-22)
 * (MiRo1310) Adds durationMillis to the activeTimerList
 * (Apollon77) Added some more device types
-
-### 3.27.4 (2025-11-06)
-* (@Apollon77) Adjusts authentication check to recent Amazon changes
-
-### 3.27.3 (2025-07-15)
-* (Apollon77) Adjust Lists to recent Amazon changes
-* (Apollon77) Adjust retrieving the Smart home device list to recent Amazon changes
-* (Apollon77) Delete all ioBroker originated Smart Home devices because not controllable anyway
-* (Apollon77) Adjust usage of some deprecated js-controller methods
 
 [Older changelog entries](CHANGELOG_OLD.md)
 

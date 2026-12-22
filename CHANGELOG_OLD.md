@@ -1,4 +1,13 @@
 # Older changes
+## 3.27.4 (2025-11-06)
+* (@Apollon77) Adjusts authentication check to recent Amazon changes
+
+## 3.27.3 (2025-07-15)
+* (Apollon77) Adjust Lists to recent Amazon changes
+* (Apollon77) Adjust retrieving the Smart home device list to recent Amazon changes
+* (Apollon77) Delete all ioBroker originated Smart Home devices because not controllable anyway
+* (Apollon77) Adjust usage of some deprecated js-controller methods
+
 ## 3.26.7 (2024-10-24)
 * (Apollon77) Fix Sentry integration
 
