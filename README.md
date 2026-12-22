@@ -518,8 +518,6 @@ If your region is not present, and you find out the value, do not hesitate to en
 
 ### **WORK IN PROGRESS**
 * (@GermanBluefox) Breaking change: Node.js >= 22.19.0, js-controller >= 6.0.11 and admin >= 8.3.15 are required now. The adapter cannot be installed from GitHub anymore
-* (@GermanBluefox) The adapter was refactored to TypeScript
-* (@GermanBluefox) The configuration dialog was migrated to JsonConfig
 * (@GermanBluefox) Added the message `help`: a description of all messages and the most important states for AI agents and script authors
 * (@GermanBluefox, @Apollon77) Added the states `controlStop`, `controlRepeatMode`, `playerName`, `playerType` and `reachable` to the channel `Player`, so that adapters using the type-detector get a complete media player
 * (@GermanBluefox) Added the device manager: every Echo shows its status, "do not disturb", announcements, voice commands, alarms and its voice history; every Echo and multiroom group with a player has a player card with cover, title, play/pause, previous/next, volume, shuffle and repeat. The devices are also shown in the tab "Devices" of the instance settings
