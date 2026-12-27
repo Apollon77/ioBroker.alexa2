@@ -43,7 +43,7 @@
     "@alcalzone/release-script-plugin-license": "^5.2.2",
     "@iobroker/adapter-dev": "^2.0.0",
     "@iobroker/dev-server": "^0.9.2",
-    "@iobroker/ox-config": "^0.0.1",
+    "@iobroker/ox-config": "^0.1.0",
     "@iobroker/testing": "^6.2.2",
     "@iobroker/types": "^7.2.3",
     "@tsconfig/node22": "^22.0.6",
