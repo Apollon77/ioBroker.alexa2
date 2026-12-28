@@ -669,13 +669,16 @@ class Alexa2Adapter extends utils.Adapter {
 
     private initSentry(callback: () => void): void {
         const common = this.ioPack.common as
-            (ioBroker.InstanceCommon & { plugins?: Record<string, unknown> }) | undefined;
+            | (ioBroker.InstanceCommon & { plugins?: Record<string, unknown> })
+            | undefined;
         if (!common || !common.plugins || !common.plugins.sentry) {
             return callback && callback();
         }
         if (this.supportsFeature && this.supportsFeature('PLUGINS')) {
             const sentryInstance = this.getPluginInstance('sentry') as
-                (ioBroker.Plugin & { getSentryObject(): SentryLike | null }) | null | undefined;
+                | (ioBroker.Plugin & { getSentryObject(): SentryLike | null })
+                | null
+                | undefined;
             if (sentryInstance) {
                 this.Sentry = sentryInstance.getSentryObject();
             }
@@ -1669,7 +1672,9 @@ class Alexa2Adapter extends utils.Adapter {
     private buildSmartHomeControlParameters(
         entityId: string | string[],
         objs:
-            Record<string, shObjects.ShStateDefinition[]> | shObjects.ShStateDefinition[] | shObjects.ShStateDefinition,
+            | Record<string, shObjects.ShStateDefinition[]>
+            | shObjects.ShStateDefinition[]
+            | shObjects.ShStateDefinition,
         selectorName: string | null,
         changedParamName: string,
         changedParamvalue: ioBroker.StateValue,
@@ -1992,7 +1997,8 @@ class Alexa2Adapter extends utils.Adapter {
                         // Entries can be plain strings (redirect to the value with this name), the map type does not declare
                         // that. common.name of the definitions is always a plain string.
                         for (const obj of shObjects.capabilityObjects[cap.namespace][cap.name] as (
-                            ShStateDefinitionEx | string
+                            | ShStateDefinitionEx
+                            | string
                         )[]) {
                             if (typeof obj === 'string') {
                                 // Redirect!!
@@ -2592,7 +2598,8 @@ class Alexa2Adapter extends utils.Adapter {
                                                                 parameters,
                                                                 (err, body) => {
                                                                     const res = body as
-                                                                        ShDeviceStatesResponse | undefined;
+                                                                        | ShDeviceStatesResponse
+                                                                        | undefined;
                                                                     if (
                                                                         !err &&
                                                                         res &&
@@ -2752,7 +2759,8 @@ class Alexa2Adapter extends utils.Adapter {
                                         const actionKey = action;
                                         // Entries can be plain strings, the map type does not declare that
                                         for (const objDef of shObjects.actionObjects[actionKey] as (
-                                            ShStateDefinitionEx | string
+                                            | ShStateDefinitionEx
+                                            | string
                                         )[]) {
                                             if (typeof objDef === 'string') {
                                                 continue;
@@ -3965,7 +3973,8 @@ class Alexa2Adapter extends utils.Adapter {
                                             // musicProviders is an array, iterated with for...in as before
                                             // (undefined iterates nothing)
                                             const musicProviders = this.musicProviders as
-                                                Record<string, AmazonJson> | undefined;
+                                                | Record<string, AmazonJson>
+                                                | undefined;
                                             for (const p in musicProviders) {
                                                 if (musicProviders[p].availability !== 'AVAILABLE') {
                                                     continue;
@@ -4821,11 +4830,11 @@ class Alexa2Adapter extends utils.Adapter {
                                                 if (automationRoutines[i].utteranceWords) {
                                                     // NOTE: throws (as before) if routineTriggerUtterances
                                                     // was not initialized
-                                                    const routineTriggerUtterances = this
-                                                        .routineTriggerUtterances as Record<
-                                                        string,
-                                                        Record<string, string>
-                                                    >;
+                                                    const routineTriggerUtterances =
+                                                        this.routineTriggerUtterances as Record<
+                                                            string,
+                                                            Record<string, string>
+                                                        >;
                                                     if (!routineTriggerUtterances[device.serialNumber]) {
                                                         routineTriggerUtterances[device.serialNumber] = {};
                                                     }
@@ -6351,7 +6360,8 @@ class Alexa2Adapter extends utils.Adapter {
                                                 }
                                                 device.getDeviceNotificationState((err, res) => {
                                                     const origNotificationState = res as
-                                                        DeviceNotificationState | undefined;
+                                                        | DeviceNotificationState
+                                                        | undefined;
                                                     if (
                                                         err ||
                                                         !origNotificationState ||

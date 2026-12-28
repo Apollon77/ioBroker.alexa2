@@ -1,4 +1,4 @@
 {
-    "require": ["ts-node/register"],
+    "require": ["tsx/cjs"],
     "watch-files": ["src/**/*.test.ts"]
 }
