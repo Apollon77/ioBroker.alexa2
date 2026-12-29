@@ -6,7 +6,7 @@ export interface HelpCommand {
 }
 
 /**
- * The messages for agents and scripts. "getStatusInfoText" and "getHealth" are left out, they only serve the
+ * The messages for agents and scripts. "getStatusInfoText", "getHealth" and "getStateUsages" are left out, they only serve the
  * configuration dialog and the system health of admin
  */
 export const HELP_COMMANDS: HelpCommand[] = [

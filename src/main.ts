@@ -20,6 +20,7 @@ import { ConfirmedValues } from './lib/confirmedValues';
 import { DeviceHistory } from './lib/deviceHistory';
 import { AlexaDeviceManagement, type DmEchoDevice } from './lib/deviceManagement';
 import { DEFAULT_REFRESH_INTERVAL, type HealthFinding, healthFindings } from './lib/health';
+import { multiroomHealthFindings, multiroomRelations, multiroomStateUsages } from './lib/multiroomReferences';
 import { getHelpText, HELP_COMMANDS } from './lib/help';
 import * as shObjects from './lib/smarthomedevices';
 import { parseSpeakText } from './lib/speakText';
@@ -737,10 +738,61 @@ class Alexa2Adapter extends utils.Adapter {
             case 'getHealth':
                 // the system health of admin: from what is known, without asking Amazon
                 if (msg.callback) {
-                    this.sendTo(msg.from, msg.command, this.getHealthFindings(), msg.callback);
+                    void this.sendHealthFindings(msg);
+                }
+                break;
+            case 'getStateUsages':
+                if (msg.callback) {
+                    const answer =
+                        this.initDone && !this.stopped
+                            ? multiroomStateUsages(this.getMultiroomRelations(), msg.message)
+                            : { version: 1, usages: [], error: 'Alexa2 is not initialized' };
+                    this.sendTo(msg.from, msg.command, answer, msg.callback);
                 }
                 break;
         }
+    }
+
+    private getMultiroomRelations(): ReturnType<typeof multiroomRelations> {
+        return multiroomRelations(
+            this.namespace,
+            Object.values(this.alexa?.serialNumbers || {}) as AlexaDevice[],
+            this.adapterObjects,
+        );
+    }
+
+    /** Health uses only current local data, never calls Amazon and answers even if the database is slow. */
+    private async sendHealthFindings(msg: ioBroker.Message): Promise<void> {
+        const findings = this.getHealthFindings();
+        if (!findings.length && this.initDone && !this.stopped) {
+            const controller = new AbortController();
+            let timeout: ioBroker.Timeout | undefined;
+            try {
+                const additional = await Promise.race([
+                    multiroomHealthFindings(
+                        this.getMultiroomRelations(),
+                        {
+                            object: id => this.getForeignObjectAsync(id),
+                            state: id => this.getForeignStateAsync(id),
+                        },
+                        controller.signal,
+                    ),
+                    new Promise<HealthFinding[]>(resolve => {
+                        timeout = this.setTimeout(() => {
+                            controller.abort();
+                            resolve([]);
+                        }, 5000);
+                    }),
+                ]);
+                findings.push(...additional);
+            } catch {
+                // A failed local read is not proof of an invalid relationship. Keep existing login findings.
+            } finally {
+                this.clearTimeout(timeout);
+                controller.abort();
+            }
+        }
+        this.sendTo(msg.from, msg.command, findings, msg.callback);
     }
 
     /** What alexa2 reports to the system health of admin, see lib/health.ts */
