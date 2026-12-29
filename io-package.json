@@ -155,7 +155,8 @@
       "custom": true,
       "deviceManager": true,
       "help": true,
-      "health": true
+      "health": true,
+      "stateUsages": true
     },
     "licenseInformation": {
       "license": "MIT",

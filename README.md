@@ -514,7 +514,16 @@ To correct the regional endpoints, go to `Instances > alexa2.x > Settings > Cook
 
 If your region is not present, and you find out the value, do not hesitate to enrich this documentation with your findings.
 
+## System health and multiroom references
+
+ioBroker Admin can show the currently known local multiroom members and parent groups under **Used in** (the `getStateUsages` message). These links originate from Amazon's device inventory, rather than user-configured ioBroker references, and are therefore reported as runtime links. They are only shown when both devices are projected locally. Devices deliberately not projected by Alexa2 and stale history or previously stored memberships are not reported as broken references.
+
+In addition to the existing Amazon login checks, System Health can warn when a current multiroom relationship is confirmed in the local states but the target's local device object is missing or has the wrong object type. The target's own acknowledged serial-number state must still confirm that it was projected locally. Check the indicated object's tree; the adapter does not automatically delete, repair or modify objects during this check. Neither the usage message nor the Health check sends requests to Amazon.
+
 ## Changelog
+### **WORK IN PROGRESS**
+* (@Voodoo2man) Reported local multiroom links and detected incomplete Echo device objects in System Health.
+
 ### 4.0.0 (2026-12-22)
 * (@GermanBluefox) Breaking change: Node.js >= 22.19.0, js-controller >= 6.0.11 and admin >= 8.3.15 are required now. The adapter cannot be installed from GitHub anymore
 * (@GermanBluefox) Added the message `help`: a description of all messages and the most important states for AI agents and script authors
