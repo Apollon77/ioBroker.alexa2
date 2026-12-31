@@ -3548,6 +3548,7 @@ class Alexa2Adapter extends utils.Adapter {
                                 void this.createDeviceStates(device, additionalDeviceData, () => {
                                     if (device.ignore) {
                                         this.setTimeout(() => !this.stopped && resolve(), 300);
+                                        return;
                                     }
 
                                     if (device.isControllable) {
@@ -4182,8 +4183,9 @@ class Alexa2Adapter extends utils.Adapter {
                                         }.bind(alexa, device));*/
                                     }
 
+                                    // doNotDisturb is also created for devices without general command support.
+                                    this.setOrUpdateObject(`${devId}.Commands`, { type: 'channel' });
                                     if (device.deviceTypeDetails && device.deviceTypeDetails.commandSupport) {
-                                        this.setOrUpdateObject(`${devId}.Commands`, { type: 'channel' });
                                         for (const c of Object.keys(COMMANDS)) {
                                             if (c === 'notification' && device.isMultiroomDevice) {
                                                 continue;
@@ -5473,8 +5475,13 @@ class Alexa2Adapter extends utils.Adapter {
         const devId = `Echo-Devices.${device.serialNumber}`;
 
         if (device.notifications) {
-            if (device.capabilities.includes('REMINDERS')) {
+            // Timer summaries are created regardless of alarm capability.
+            this.setOrUpdateObject(`${devId}.Timer`, { type: 'device' });
+            // Reminder.triggered is also created for devices supporting alarms.
+            if (device.capabilities.includes('REMINDERS') || device.capabilities.includes('TIMERS_AND_ALARMS')) {
                 this.setOrUpdateObject(`${devId}.Reminder`, { type: 'device' });
+            }
+            if (device.capabilities.includes('REMINDERS')) {
                 this.setOrUpdateObject(
                     `${devId}.Reminder.New`,
                     { common: { type: 'mixed', role: 'state', read: false, name: 'Add new Reminder' } },
@@ -5671,7 +5678,6 @@ class Alexa2Adapter extends utils.Adapter {
                     },
                     null,
                 );
-                this.setOrUpdateObject(`${devId}.Timer`, { type: 'device' });
                 this.setOrUpdateObject(
                     `${devId}.Timer.triggered`,
                     {
