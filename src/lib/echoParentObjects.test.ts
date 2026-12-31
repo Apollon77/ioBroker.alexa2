@@ -4,7 +4,12 @@ import { createRequire } from 'node:module';
 import type { AlexaDevice, AdapterObjectDefinition } from './types';
 
 interface TestAdapter {
-    alexa: { find: (device: AlexaDevice) => AlexaDevice };
+    alexa: {
+        find: (device: string | AlexaDevice) => AlexaDevice | undefined;
+        _options?: { notifications: boolean };
+        serialNumbers?: Record<string, AlexaDevice>;
+        initNotifications?: (callback: () => void) => void;
+    };
     adapterObjects: Record<string, AdapterObjectDefinition>;
     existingStates: Record<string, AdapterObjectDefinition>;
     config: { includeAppDevices: boolean };
@@ -12,6 +17,7 @@ interface TestAdapter {
     createDeviceStates: (device: AlexaDevice, data: unknown, callback: () => void) => Promise<void>;
     createStatesForDevice: (device: AlexaDevice, data: object) => Promise<void>;
     createNotificationStates: (device: AlexaDevice) => void;
+    updateNotificationStates: (callback: () => void) => void;
 }
 
 function setup(): TestAdapter {
@@ -32,7 +38,7 @@ function setup(): TestAdapter {
         const adapter = factory();
         process.removeListener('uncaughtException', adapter.onCrash);
         process.removeListener('unhandledRejection', adapter.onCrash);
-        adapter.alexa = { find: device => device };
+        adapter.alexa = { find: device => (typeof device === 'string' ? undefined : device) };
         return adapter;
     } finally {
         delete require.cache[require.resolve('../main')];
@@ -74,6 +80,25 @@ describe('Echo device hierarchy', () => {
         strictEqual(app.ignore, true);
         strictEqual(Object.keys(adapter.adapterObjects).length, 0);
         ok(adapter.existingStates[obsolete], 'existing startup cleanup must still see the obsolete object');
+    });
+
+    it('does not re-create ignored app notifications after a notification refresh', async () => {
+        const adapter = setup();
+        const ignored = device(['TIMERS_AND_ALARMS', 'REMINDERS']);
+        ignored.serialNumber = 'ignored';
+        ignored.ignore = true;
+        const included = device();
+        const serialNumbers: Record<string, AlexaDevice> = { ignored, [included.serialNumber]: included };
+        adapter.alexa = {
+            _options: { notifications: true },
+            serialNumbers,
+            find: value => (typeof value === 'string' ? serialNumbers[value] : value),
+            initNotifications: callback => callback(),
+        };
+        await new Promise<void>(resolve => adapter.updateNotificationStates(resolve));
+        ok(!Object.keys(adapter.adapterObjects).some(id => id.startsWith('Echo-Devices.ignored.')));
+        strictEqual(adapter.adapterObjects[`${ROOT}.Timer`]?.type, 'device');
+        strictEqual(adapter.adapterObjects[`${ROOT}.Timer.activeTimerList`]?.type, 'state');
     });
 
     it('creates a Commands channel even for devices without general command support', async () => {
