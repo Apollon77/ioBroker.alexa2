@@ -515,6 +515,9 @@ To correct the regional endpoints, go to `Instances > alexa2.x > Settings > Cook
 If your region is not present, and you find out the value, do not hesitate to enrich this documentation with your findings.
 
 ## Changelog
+### **WORK IN PROGRESS**
+* (@Voodoo2man) Fixed missing parent objects for Echo commands and notifications and prevented orphaned states for ignored app devices
+
 ### 4.0.0 (2026-12-22)
 * (@GermanBluefox) Breaking change: Node.js >= 22.19.0, js-controller >= 6.0.11 and admin >= 8.3.15 are required now. The adapter cannot be installed from GitHub anymore
 * (@GermanBluefox) Added the message `help`: a description of all messages and the most important states for AI agents and script authors
