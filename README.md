@@ -116,7 +116,7 @@ With Commands, you can trigger some actions on your Alexa-Device. If you use the
 Detailed information Speak and Announcement: Type in here what you want Alexa to say. You can also adjust the volume of Alexa by giving a percentage before your text.
 Example: 10;Alexa is saying Alexa with 10% volume, while 100;Alexa is 100% volume.
 Normally, you only can send 250 characters per speak command. By using the semicolon, it is possible to write as much as you want, as long as you separate 250 characters with a semicolon.
-Alexa will then speak the text after each other with a small break. You also can use the volume together with more 255 blocks by writing #Volume;#Block1;#Block2, a.s.o A volume set here will be used over a defined speak-volume.
+Alexa will then speak the text after each other with a small break. You also can use the volume together with several blocks of 250 characters by writing #Volume;#Block1;#Block2, and so on. A volume set here will be used over a defined speak-volume.
 
 Partially also sounds from https://developer.amazon.com/en-US/docs/alexa/custom-skills/ask-soundlibrary.html work. Specify in speak or ssml as `<audio src="soundbank://soundlibrary/animals/amzn_sfx_bear_groan_roar_01"/>`. Details and discussion please at https://forum.iobroker.net/topic/27509/ssml-audio
 
@@ -220,7 +220,7 @@ Here you find some device preferences.
 | notificationVolume               | The notification volume set for the device. The value is loaded once on adapter start and then not synced with Cloud services, but changeable                              | number 0..100                                                                   |
 | ascendingAlarmState              | The ascending alarm state set for the device. The value is loaded once on adapter start and then not synced with Cloud services, but changeable                            | Boolean                                                                         |
 | auxPort-*-Direction              | The direction of the AuxPort (when supported). The value is loaded once on adapter start and then not synced with Cloud services, but changeable                           | "INPUT" or "OUTPUT"                                                             |
-| connectedSpeaker                 | The speaker with is used for the Device output. The value is loaded once on adapter start and then not synced with Cloud services, but changeable                          | "InternalSpeaker", "Bluetooth" or "Aux" (if supported by Device! check the App) |
+| connectedSpeaker                 | The speaker that is used for the Device output. The value is loaded once on adapter start and then not synced with Cloud services, but changeable                          | "InternalSpeaker", "Bluetooth" or "Aux" (if supported by Device! check the App) |
 | defaultAlarmNotificationSound    | The default alarm sound set for the device. The value is loaded once on adapter start and then not synced with Cloud services, but changeable                              | ID from a list                                                                  |
 | defaultTimerNotificationSound    | The default timer sound set for the device. The value is loaded once on adapter start and then not synced with Cloud services, but changeable                              | ID from a list                                                                  |
 | displayAdaptiveBrightnessEnabled | Is the adaptive brightness for the display of the device enabled or not. The value is loaded once on adapter start and then not synced with Cloud services, but changeable | true/false                                                                      |
@@ -283,10 +283,10 @@ Is this Alexa device online and connected to the Amazon cloud?
 
 | State name            | meaning                                                                                                                                                            | value                                                                                                                                                                                |
 |-----------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| #trigger              | Button to get new History (more current then timestamp in creationTime), only needed when not using the push connection or when the automatic querying is disabled | Button                                                                                                                                                                               |
+| #trigger              | Button to get new History (more current than timestamp in creationTime), only needed when not using the push connection or when the automatic querying is disabled | Button                                                                                                                                                                               |
 | cardContent           | Additional information as shown in Alexa-App/Echo Show                                                                                                             | Information                                                                                                                                                                          |
 | cardJson              | Additional information as shown in Alexa-App/Echo Show in JSON format                                                                                              | Information                                                                                                                                                                          |
-| creationTime          | date of this history entry, new history entries are only considered when later as this timestamp                                                                   | Information                                                                                                                                                                          |
+| creationTime          | date of this history entry, new history entries are only considered when later than this timestamp                                                                 | Information                                                                                                                                                                          |
 | domainApplicationId   | Additional information like Skill-ID or such, optional                                                                                                             | Information                                                                                                                                                                          |
 | domainApplicationName | Additional information like Skill name or such, optional                                                                                                           | Information                                                                                                                                                                          |
 | json                  | Json of last command data to be able to process all infos e.g. in own JavaScripts                                                                                  | JSON                                                                                                                                                                                 |
@@ -295,7 +295,7 @@ Is this Alexa device online and connected to the Amazon cloud?
 | status                | Status of last command to Alexa                                                                                                                                    | SUCCESS / FAULT / DISCARDED_NON_DEVICE_DIRECTED_INTENT; last one is generated when activating the device by saying the wake word, or when the device discarded input as "not for me" |
 | summary               | text/summary/action received by the device                                                                                                                         | Information                                                                                                                                                                          |
 
-### alexa.0.Smart-Home-Devices
+### alexa2.0.Smart-Home-Devices
 Includes all smart home devices Alexa knows from your skills. States as follows, for all known devices:
 
 | State name      | meaning                                                                                    | value  |
@@ -304,11 +304,11 @@ Includes all smart home devices Alexa knows from your skills. States as follows,
 | discoverDevices | finds new smart home devices, same as the button in the Alexa App                          | Button |
 | queryAll        | queries all devices, only visible when at least one device is able to retrieve information | Button | 
 
-### alexa.0.Smart-Home-Devices.SerialNumber.*
+### alexa2.0.Smart-Home-Devices.SerialNumber.*
 | State name         | meaning                                                                                                                                                       | value                         |
 |--------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------|-------------------------------|
 | #delete            | delete smart home device from Alexa                                                                                                                           | Button                        |
-| #enabled           | Is the smart home device active? Status and control to enable/disable. State will be synced with the cloud in the same interval as the smart home deice data. | true / false                  |
+| #enabled           | Is the smart home device active? Status and control to enable/disable. State will be synced with the cloud in the same interval as the smart home device data. | true / false                  |
 | #includeInAllQuery | Should this device be included when querying all device states ?                                                                                              | true / false                  |
 | #query             | query data for this device, only visible when the smart home device/skill supports to retrieve information                                                    | Button                        |
 | active             | shown for scenes when they can be activated/deactivated                                                                                                       | true / false                  |
@@ -372,10 +372,10 @@ Sending the message e.g. using JavaScript adapter looks like this:
 
 ```javascript
 adapter.sendTo(
-    "alexa.0", // target
+    "alexa2.0", // target
     "sendSequenceCommand", // command
     { // value
-        "deviceSerialNumber": "...", // Serial number of one device to get Meta data which will be used if no device is pecified on the commands
+        "deviceSerialNumber": "...", // Serial number of one device to get Meta data which will be used if no device is specified on the commands
         "sequenceNodes": [...], // list of sequences or commands
         "sequenceType": "SerialNode" // "SerialNode" or "ParallelNode" for the provided sequenceNodes on main level. Default is "SerialNode"
     }, (err, res) => {
@@ -451,36 +451,24 @@ If you still use the SMS/E-Mail based 2FA flow, then this might not work. Please
 If you open the Proxy URL from a mobile device where also the Alexa App is installed on, it might be that it does not work because Amazon might open the Alexa App. So please use a device or PC where the Alexa App is not installed!
 
 ### I get a page shown with a QR code telling me to scan it
-If you see a page that tells you that "alexa.amazon.xx is deprecated" and you should use the alexa app and with a QR code on it when you enter the Proxy URL" then this means that you call the proxy URL ith a different IP/Domainname then you entered in the "proxy own IP" settings, or you adjusted the IP shown in the Adapter configuration.
+If you see a page that tells you that "alexa.amazon.xx is deprecated" and you should use the alexa app and with a QR code on it when you enter the Proxy URL, then this means that you call the proxy URL with a different IP/Domainname than you entered in the "proxy own IP" settings, or you adjusted the IP shown in the Adapter configuration.
 
 The "own IP" setting **needs to** match the IP/Domainname you use to call the proxy URL!
 
-### Problems with Cookie determination via E-Mail/Password
-Sometimes Amazon has weired checks in place when they detect unexpected traffic on Login.
-This can result in the problem that a captcha needs to be answered in order to log in.
-Mostly, this captcha needs to be answered once and after this, the login works without Captcha.
+### Problems with the login via the proxy
+The adapter gets the Amazon cookie only with the login proxy; there is no login with E-Mail and password.
+When no valid cookie exists, the adapter logs the proxy URL and shows it at the top of the instance settings.
 
-When you need to answer such a captcha, then try to do the following:
-* Use a common Browser (e.g., Chrome)
-* disable Javascript!
-* clear all cookies that may exist for Amazon or use Private/Incognito mode of the browser
-* call https://alexa.amazon.de
-* you should get a login form (normally displayed for older mobile browsers)
-* login there with your Amazon credentials where the Echo/Alexa is registered in
-* you may need to log in twice or solve a Captcha
-* In the end, you should see "https://alexa.amazon.de/spa/index.html" as URL but without any real content (because JS is still disabled), BUT THIS IS COMPLETELY OK!!!!
-* now try to get cookie again
-* if it still not works, do it again and check the User-Agent and accept-Language from your browser and use those in adapter on next try
+* Open the proxy URL in a browser on a device where the Alexa App is not installed (see above)
+* Log in with the Amazon account where the Echo/Alexa devices are registered
+* Sometimes Amazon has additional checks when it detects unexpected traffic on login: solve the captcha and confirm the 2FA/OTP request when asked. You may need to log in twice
+* After a successful login, the adapter stores the cookie in its configuration and restarts
 
-Additionally, the Accept-Language-Header (default to "de-DE") needs to match with your language/the browser language/the language of the amazon page you log in.
-
-You can also try to play around with the User-Agent and use one which more matches to the system type you use.
-As example using "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/51.0.2704.103 Safari/537.36" as User-Agent was reported as working better when ioBroker runs on a linux system.
-
-You can override all those parameters in the adapter configuration.
+The Accept-Language header (default "de-DE") needs to match your language/the language of the Amazon page you log in to.
+The Alexa base URL, User-Agent, Accept-Language header and Cookie Amazon URL can be overridden in the "Cookie" tab of the adapter configuration (see also "Region-specific Amazon configuration" below).
 
 ### Push Connections do not connect
-Sometimes it could happen that because of too many connection tries aAmazon blocks the push connection endpoint for a specific IP and "device".
+Sometimes it could happen that because of too many connection tries Amazon blocks the push connection endpoint for a specific IP and "device".
 
 If the Push connection is never established, then you can try to use the following:
 * delete the instance of the adapter
@@ -503,7 +491,7 @@ Some users may encounter crashes when first configuring the adapter.
 This is often caused by the adapter being **preconfigured for the German Amazon region (amazon.de)**.  
 If your Alexa account is registered in another Amazon marketplace, you must update few settings so the adapter communicates with the correct regional endpoints.
 
-When these values are not adjusted, authentication and cookie might work but failure will occur when fetching your devices, leading to adapter startup errors and got a terminate signal TERMINATE_YOURSELF.
+When these values are not adjusted, authentication and cookie might work but failure will occur when fetching your devices, leading to adapter startup errors and a terminate signal TERMINATE_YOURSELF.
 
 To correct the regional endpoints, go to `Instances > alexa2.x > Settings > Cookie` and configure the values as below.
 
@@ -515,6 +503,9 @@ To correct the regional endpoints, go to `Instances > alexa2.x > Settings > Cook
 If your region is not present, and you find out the value, do not hesitate to enrich this documentation with your findings.
 
 ## Changelog
+### **WORK IN PROGRESS**
+* (@Apollon77) Revised all texts and the translations
+
 ### 4.0.0 (2026-12-22)
 * (@GermanBluefox) Breaking change: Node.js >= 22.19.0, js-controller >= 6.0.11 and admin >= 8.3.15 are required now. The adapter cannot be installed from GitHub anymore
 * (@GermanBluefox) Added the message `help`: a description of all messages and the most important states for AI agents and script authors

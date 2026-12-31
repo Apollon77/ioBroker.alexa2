@@ -3,34 +3,34 @@
 
 /** Shown while the login proxy is active, %s = proxy URL */
 const PROXY_INFO: Record<string, string> = {
-    en: 'Please click <a href="%s" target="_blank">here to log in to your Amazon Account once</a> to activate the connection to your Alexa devices for this instance.',
-    de: 'Bitte den <a href="%s" target="_blank">folgenden Link zur einmaligen Anmeldung im Amazon-Konto</a> nutzen, um die Adapterverbindung zu Ihren Alexa-Geräten zu aktivieren.',
-    es: 'Haga clic <a href="%s" target="_blank">aquí para iniciar sesión en su cuenta de Amazon una vez</a> para activar la conexión a sus dispositivos Alexa para esta instancia.',
-    fr: 'Veuillez cliquer <a href="%s" target="_blank">ici pour vous connecter une fois à votre compte Amazon</a> afin d\'activer la connexion à vos appareils Alexa pour cette instance.',
+    en: 'Please <a href="%s" target="_blank">log in to your Amazon account once</a> to activate the connection of this instance to your Alexa devices.',
+    de: 'Bitte <a href="%s" target="_blank">einmalig im Amazon-Konto anmelden</a>, um die Verbindung dieser Instanz zu den Alexa-Geräten zu aktivieren.',
+    es: 'Para activar la conexión de esta instancia con los dispositivos Alexa, <a href="%s" target="_blank">iniciar sesión una vez con la cuenta de Amazon</a>.',
+    fr: 'Pour activer la connexion de cette instance aux appareils Alexa, <a href="%s" target="_blank">s\'identifier une fois avec le compte Amazon</a>.',
     hu: 'Kattintson a <a href="%s" target="_blank"> címre az Amazon Account belépéshez </a> és az Amazon eszközének aktíválásához.',
-    it: 'Fai clic <a href="%s" target="_blank">qui per accedere al tuo account Amazon una volta</a> per attivare la connessione ai tuoi dispositivi Alexa per questa istanza.',
-    nl: 'Klik <a href="%s" target="_blank">hier om u eenmaal aan te melden bij uw Amazon-account</a> om de verbinding met uw Alexa-apparaten voor deze instantie te activeren.',
-    pl: 'Kliknij <a href="%s" target="_blank">tutaj, aby zalogować się raz na swoje konto Amazon</a>, aby aktywować połączenie z urządzeniami Alexa dla tej instancji.',
-    pt: 'Clique <a href="%s" target="_blank">aqui para fazer login em sua conta Amazon</a> para ativar a conexão com seus dispositivos Alexa para esta instância.',
-    ru: 'Нажмите <a href="%s" target="_blank">здесь, чтобы войти в свою учетную запись Amazon один раз</a>, чтобы активировать подключение к вашим устройствам Alexa для этого экземпляра.',
-    uk: 'Клацніть <a href="%s" target="_blank">тут, щоб один раз увійти у свій обліковий запис Amazon</a>, щоб активувати підключення до ваших пристроїв Alexa для цього випадку.',
-    'zh-cn': '请单击<a href="%s" target="_blank">此处登录您的亚马逊账户一次</a>，为该实例激活与您的 Alexa 设备的连接。',
+    it: 'Per attivare la connessione di questa istanza ai dispositivi Alexa, <a href="%s" target="_blank">accedere una volta all\'account Amazon</a>.',
+    nl: '<a href="%s" target="_blank">Log eenmalig in bij het Amazon-account</a> om de verbinding van deze instantie met de Alexa-apparaten te activeren.',
+    pl: 'Należy <a href="%s" target="_blank">jednorazowo zalogować się na konto Amazon</a>, aby aktywować połączenie tej instancji z urządzeniami Alexa.',
+    pt: '<a href="%s" target="_blank">Faça login uma vez na conta da Amazon</a> para ativar a conexão desta instância com os dispositivos Alexa.',
+    ru: 'Чтобы активировать подключение этого экземпляра к устройствам Alexa, необходимо <a href="%s" target="_blank">один раз войти в учётную запись Amazon</a>.',
+    uk: 'Щоб активувати підключення цього екземпляра до пристроїв Alexa, потрібно <a href="%s" target="_blank">один раз увійти в обліковий запис Amazon</a>.',
+    'zh-cn': '请<a href="%s" target="_blank">登录一次 Amazon 账户</a>，以激活此实例与 Alexa 设备的连接。',
 };
 
 /** Shown when the cookie is valid, %s = date of the last cookie update */
 const STATUS_INFO: Record<string, string> = {
-    en: 'Alexa-Cookies are up to date and last updated on %s',
-    de: 'Alexa-Cookies sind aktuell und zuletzt aktualisiert am %s',
-    es: 'Las cookies de Alexa están actualizadas y actualizadas por última vez en %s',
-    fr: 'Les cookies Alexa sont à jour et mis à jour pour la dernière fois le %s',
+    en: 'The Amazon cookie is up to date, last renewed on %s',
+    de: 'Das Amazon-Cookie ist aktuell, zuletzt erneuert am %s',
+    es: 'La cookie de Amazon está actualizada, última renovación el %s',
+    fr: 'Le cookie Amazon est à jour, dernier renouvellement le %s',
     hu: 'Az Alexa-sütik naprakészek, utolsó frissítés időpontja: %s',
-    it: "Alexa-Cookies sono aggiornati e aggiornati per l'ultima volta su %s",
-    nl: 'Alexa-cookies zijn up-to-date en voor het laatst bijgewerkt op %s',
-    pl: 'Alexa-Cookies są aktualne i ostatnio aktualizowane w %s',
-    pt: 'Os cookies da Alexa são atuais e foram atualizados pela última vez em %s',
-    ru: 'Alexa-Cookies обновлены и обновлены до %s',
-    uk: 'Файли cookie Alexa оновлені та останнє оновлення %s',
-    'zh-cn': 'Alexa-Cookies是最新的，最后更新于%s',
+    it: 'Il cookie Amazon è aggiornato, ultimo rinnovo il %s',
+    nl: 'De Amazon-cookie is actueel, voor het laatst vernieuwd op %s',
+    pl: 'Plik cookie Amazon jest aktualny, ostatnio odnowiony %s',
+    pt: 'O cookie da Amazon está atualizado, renovado pela última vez em %s',
+    ru: 'Cookie Amazon актуален, последнее обновление: %s',
+    uk: 'Cookie Amazon актуальний, останнє оновлення: %s',
+    'zh-cn': 'Amazon Cookie 为最新，最后续期于 %s',
 };
 
 function translate(texts: Record<string, string>, lang: string | undefined, value: string): string {
