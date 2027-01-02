@@ -35,7 +35,7 @@
     "Own IP or hostname to use in proxy link": "代理链接中使用的自定义 IP 或主机名",
     "Proxy-Port": "代理端口",
     "(0 = random port)": "（0 = 随机端口）",
-    "Proxy Binding to certain IP": "代理监听的 IP 地址",
+    "Proxy Binding to certain IP": "代理的网络接口",
     "External Container-IP (Docker)": "代理链接的外部 IP 或主机名（Docker）",
     "Devices": "设备"
 }
