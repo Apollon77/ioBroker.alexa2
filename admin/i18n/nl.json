@@ -35,7 +35,7 @@
     "Own IP or hostname to use in proxy link": "Eigen IP of hostnaam voor de proxylink",
     "Proxy-Port": "Proxypoort",
     "(0 = random port)": "(0 = willekeurige poort)",
-    "Proxy Binding to certain IP": "IP-adres waarop de proxy luistert",
+    "Proxy Binding to certain IP": "Netwerkinterface voor de proxy",
     "External Container-IP (Docker)": "Extern IP of hostnaam voor de proxylink (Docker)",
     "Devices": "Apparaten"
 }

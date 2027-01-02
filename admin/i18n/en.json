@@ -35,7 +35,7 @@
     "Own IP or hostname to use in proxy link": "Own IP or hostname to use in proxy link",
     "Proxy-Port": "Proxy-Port",
     "(0 = random port)": "(0 = random port)",
-    "Proxy Binding to certain IP": "IP address the proxy listens on",
+    "Proxy Binding to certain IP": "Network interface for the proxy",
     "External Container-IP (Docker)": "External IP or hostname for the proxy link (Docker)",
     "Devices": "Devices"
 }

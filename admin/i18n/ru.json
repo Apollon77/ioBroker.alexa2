@@ -35,7 +35,7 @@
     "Own IP or hostname to use in proxy link": "Собственный IP или имя хоста для ссылки прокси",
     "Proxy-Port": "Порт прокси",
     "(0 = random port)": "(0 = случайный порт)",
-    "Proxy Binding to certain IP": "IP-адрес, который прослушивает прокси",
+    "Proxy Binding to certain IP": "Сетевой интерфейс для прокси",
     "External Container-IP (Docker)": "Внешний IP или имя хоста для ссылки прокси (Docker)",
     "Devices": "Устройства"
 }
